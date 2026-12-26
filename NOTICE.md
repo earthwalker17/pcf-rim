@@ -13,4 +13,6 @@ PCF Rim is an unofficial, independently made, free, non-commercial fan study. It
 
 The software licences allow commercial use under their terms. The non-commercial restriction applies only to identified artwork. It does not restrict reuse of the general-purpose code. A fan disclaimer or attribution does not grant permission to redistribute third-party material.
 
+The [public artwork manifest](assets/manifest.json) identifies the inspection-cover illustration and its attribution, source and licence. This permission covers the identified artwork. The example program remains under its software licence.
+
 Do not infer a licence for an asset from the extension of the file containing it. A table of shape parameters can encode artwork. Release only cleared contributions, check embedded resources, retain notices and document any separate conditions. Reference links identify the evidence used and do not incorporate the linked works.

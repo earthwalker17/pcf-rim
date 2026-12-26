@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "artworks": [
+    {
+      "file": "access-cover.png",
+      "title": "Inspection cover, exploded studio view",
+      "creator": "PCF Rim contributors",
+      "license": "CC-BY-NC-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+      "source": "../examples/presentation.py",
+      "basis": "Original geometry, materials and lighting built from the public inspection-cover example. No external imagery or third-party design asset.",
+      "width": 1600,
+      "height": 720,
+      "sha256": "a223ff8f08b859ab1941400300d1730f3fda14cf6661407b18807a7428bd28c9",
+      "render": "python tools/run_blender.py examples/presentation.py --output build/inspection-cover.exr --width 1600 --height 720 --samples 48",
+      "develop": "python tools/develop.py --ev -0.65 build/inspection-cover.exr"
+    }
+  ]
+}

@@ -12,6 +12,7 @@
 *.hdr
 *.tif*
 *.png
+!/assets/access-cover.png
 *.webp
 *.jpg
 *.jpeg
