@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "SPDX-License-Identifier: MIT",
+  "title": "PCF static assembly manifest, version 1",
+  "description": "Matrices use glTF column-major order. All coordinates are right-handed, in metres, with Y up. Additional metadata may be supplied at every level.",
+  "type": "object",
+  "required": ["schema_version", "units", "basis", "parts"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "units": {"const": "m"},
+    "basis": {"const": "glTF"},
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/part"},
+      "contains": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": {"kind": {"enum": ["part", "batch"]}}
+      }
+    }
+  },
+  "$defs": {
+    "label": {"type": "string", "pattern": "\\S"},
+    "matrix": {
+      "description": "Affine 4 by 4 transform. Translation occupies zero-based indices 12 to 14.",
+      "type": "array",
+      "minItems": 16,
+      "maxItems": 16,
+      "items": {"type": "number"}
+    },
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"type": "number"}
+    },
+    "instance": {
+      "type": "object",
+      "description": "Optional per-copy record in a merged batch. IDs are globally unique.",
+      "required": ["id", "world"],
+      "properties": {
+        "id": {"$ref": "#/$defs/label"},
+        "world": {"$ref": "#/$defs/matrix"}
+      }
+    },
+    "part": {
+      "type": "object",
+      "required": ["id", "parent", "local", "world", "evidence", "materials", "kind"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/label",
+          "description": "Stable identifier matching one GLB node's extras.pcf_id."
+        },
+        "parent": {
+          "description": "ID of the direct parent. Root nodes must use null.",
+          "anyOf": [{"$ref": "#/$defs/label"}, {"type": "null"}]
+        },
+        "local": {"$ref": "#/$defs/matrix"},
+        "world": {"$ref": "#/$defs/matrix"},
+        "installed_world": {
+          "$ref": "#/$defs/matrix",
+          "description": "Original world transform in the assembled model. Required for the installation audit."
+        },
+        "installed_parent": {
+          "description": "Original direct parent ID, including one outside the exported subtree, or null at a root. Required for the installation audit.",
+          "anyOf": [{"$ref": "#/$defs/label"}, {"type": "null"}]
+        },
+        "evidence": {
+          "enum": ["film", "production", "product", "inferred", "example", "design"]
+        },
+        "kind": {"enum": ["group", "part", "batch"]},
+        "materials": {
+          "description": "Distinct material names on the mesh's primitives, in any order.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/label"}
+        },
+        "bounds": {
+          "description": "World [minimum, maximum] of the transformed mesh-local box. For groups, union all descendant world boxes.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"$ref": "#/$defs/vec3"}
+        },
+        "instances": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/instance"}
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "group"}}},
+          "then": {"properties": {"materials": {"maxItems": 0}}},
+          "else": {"properties": {"materials": {"minItems": 1}}}
+        },
+        {
+          "if": {"properties": {"kind": {"enum": ["group", "part"]}}},
+          "then": {"properties": {"instances": {"maxItems": 0}}}
+        }
+      ]
+    }
+  }
+}

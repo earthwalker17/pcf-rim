@@ -1,0 +1,117 @@
+<!-- SPDX-License-Identifier: MIT -->
+
+# Check a static GLB against its assembly manifest
+
+Use the audit after export to catch lost parts, changed parents, misplaced mounts,
+incorrect material assignments and unit conversion errors. It runs with Python
+3.10 or later and the standard library. Blender can stay closed.
+
+From the repository root in PowerShell, substitute the paths of the two files
+from the same export.
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m pcf.audit model.glb manifest.json
+python -m pcf.audit model.glb manifest.json --json
+python -m pcf.audit lid.glb lid.json --installed installed.json
+python -m unittest discover -s tests -p "test_audit.py" -v
+```
+
+On Linux and macOS, use `export PYTHONPATH=src` and the appropriate Python
+executable. Python callers can use `pcf.audit.audit_files(glb_path, manifest_path)`.
+It returns the report as a dictionary and raises `AuditError` for bad data or
+`OSError` for a file access error.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | All applicable checks passed. The report goes to standard output. |
+| 1 | Invalid data, unsupported export profile or assembly mismatch. |
+| 2 | Incorrect command arguments or an I/O error. |
+
+The CLI writes the first error to standard error. With `--json`, reports and
+file or validation errors are JSON objects. Argument errors use Python's
+standard usage message.
+
+## Prepare matching inputs
+
+Build the [manifest](../schemas/assembly.schema.json) from the source assembly
+before converting to GLB. Deriving both sides from the exported nodes would
+hide export losses. Add project-specific metadata freely. The version 1 audit
+uses the following fields.
+
+| Field | Rule |
+| --- | --- |
+| `schema_version`, `units`, `basis` | Use the integer `1`, `"m"` and `"glTF"`. |
+| `parts[].id` | Stable, unique, nonblank string matching one node's `extras.pcf_id`. Display names may repeat or change. |
+| `parent` | Give the direct parent's ID, or `null` for a scene root. Row order is unrestricted. |
+| `kind` | A `group` has children or a mounting frame and no mesh. Each `part` or `batch` has a mesh. |
+| `local`, `world` | Supply 16 numbers per affine matrix in column-major order. Translation occupies indices 12, 13 and 14. |
+| `materials` | List distinct primitive material names in any order. Groups use `[]`. |
+| `evidence` | Choose `film`, `production`, `product`, `inferred`, `example` or `design`. The audit checks the label only. |
+| `bounds` | Optional world box as `[[xmin,ymin,zmin],[xmax,ymax,zmax]]`. Include it to check size against the source. |
+| `instances` | A batch may list copies with globally unique `id` and an affine `world` matrix. |
+
+Use right-handed metres with Y up. Convert Blender coordinates from
+`(x, y, z)` to `(x, z, -y)`. A child's world transform is the parent's world
+matrix multiplied by the child's local matrix. For an isolated part, the two
+matrices describe the exported scene.
+
+## Verify a part can be reinstalled
+
+First audit the complete model and retain its manifest. Export the part with
+its mounting frame at the origin and its children still in place. On every
+exported row, record the original parent ID in `installed_parent` and the
+original world matrix in `installed_world`. An original root uses `null` for
+the installed parent.
+
+Pass the complete manifest to `--installed` or use `installed_path=` in
+`audit_files`. The audit restores each isolated root at its recorded mount
+and compares every descendant's resulting transform and parent with the
+original. A root may also retain its installed coordinates. This checks the
+mounts even when you have deliberately changed a part's shape. It does not
+compare geometry between versions. The report's `installation_checked` counts
+verified nodes and is zero when the option is omitted.
+
+## Export profile
+
+Use a single glTF 2.0 scene with all roots listed and a single embedded geometry
+buffer. Enable **Custom Properties** when exporting from Blender. Give every
+node a stable ID, including empty parents. Keep independent copies as separate
+nodes even if they share a mesh. Disable hierarchy flattening and GPU instancing
+for this deliverable.
+
+Use dense, uncompressed `FLOAT VEC3` positions with accessor minima and maxima.
+Interleaved positions and unsigned scalar indices are supported. For a merged
+batch, preserve its copy list in the source and manifest. The audit checks copy
+IDs and matrix structure. A merged mesh does not expose each copy as a node,
+so its individual placement still needs a source-side check.
+
+## Read the result
+
+- `node_count` includes groups. `part_count` includes batches. `instance_count`
+  counts copy records inside batches. A mesh shared by two parts contributes
+  two parts and one mesh to `mesh_count`. `material_count` counts used names.
+- `bounds` and `dimensions` describe the entire assembly in glTF X, Y, Z order.
+  The auditor unions all primitive position boxes per mesh and transforms all
+  eight corners per node. This gives a conservative world box. A part's own
+  box excludes children. A group's box includes all descendants.
+- `bounds_checked` counts explicit manifest boxes. A zero means the size was
+  computed from GLB metadata alone. Matrix and box comparisons use an absolute
+  tolerance of `0.0001` and a relative tolerance of `0.000001`. For positions
+  the absolute tolerance is 0.1 mm.
+
+## Limits
+
+The reader loads at most 64 MiB of JSON per input before decoding and seeks
+over the binary chunk. Memory use grows with the decoded metadata. The audit
+checks container lengths, referenced position and index ranges, hierarchy,
+transforms and material names. It trusts accessor extrema. It cannot detect
+altered vertex bytes, missing image data, wrong shaders or physical collisions.
+
+Run the [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator)
+for format checks. Reopen the file in a second viewer, verify the dimensions
+and isolate a representative part and a shared copy. Keep the original source
+available to inspect individual fasteners and evidence labels.
+
+See the [glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)
+and the [Blender 4.5 glTF export guide](https://docs.blender.org/manual/en/4.5/addons/import_export/scene_gltf2.html).
