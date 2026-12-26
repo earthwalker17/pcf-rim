@@ -26,6 +26,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Build, inspect, change and reinstall a part | [First inspection](docs/quickstart.md) |
 | Locate an exact ID, isolate a branch or restore a mount | [Blender sidebar](docs/sidebar.md) |
 | Partition the model and rebuild it from the modules | [Self-contained GLB kit](docs/kit.md) |
+| Remove branches or omit inferred geometry for a GLB reader | [Partial assemblies](docs/subsets.md) |
 | Edit one mesh on a low-memory workstation | [Lightweight native components](docs/components.md) |
 | Search parts, mounting frames and evidence offline | [Parts catalogue](docs/catalog.md) |
 | Open a module, inspect its surfaces and save a single part | [Offline 3D inspector](docs/inspection.md) |

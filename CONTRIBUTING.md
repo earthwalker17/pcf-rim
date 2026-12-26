@@ -18,6 +18,8 @@ python tools/run_blender.py --threads 1 tests/blender_component_smoke.py
 python tools/kit.py split build/cover/installed.glb build/cover/installed.json build/test-kit --roots port lid lid.screw.02
 python tools/kit.py join build/test-kit/kit.json build/test-install.glb
 python -m pcf.audit build/test-install.glb build/test-install.json
+python tools/subset.py build/cover/installed.glb build/cover/installed.json build/test-open.glb --drop lid
+python -m pcf.audit build/test-open.glb build/test-open.json --installed build/cover/installed.json
 ```
 
 Choose fresh output names for subsequent runs. The Python unit tests use only the standard library. The sidebar and component tests run inside Blender and write temporary scenes. Optional render dependencies are described in [the rendering notes](docs/rendering.md).

@@ -75,6 +75,9 @@ coordinates. The index lists the original mount, digest, counts and remapping
 data for each member in `modules`. The one-based `index` follows the supplied
 root order.
 
+For a single GLB that excludes some branches and keeps the remaining parts
+at their installed positions, use [partial assemblies](subsets.md).
+
 ## Supported inputs and limits
 
 - Supply a complete installed assembly with one scene, stable IDs and one
