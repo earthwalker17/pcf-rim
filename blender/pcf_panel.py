@@ -51,6 +51,78 @@ def _active(context):
     return obj if obj and obj.get("pcf_id") else None
 
 
+def _select_match(context, parts, part_id, reveal):
+    """Find one exact ID without disturbing the current selection on a miss."""
+    uid = part_id.strip()
+    if not uid:
+        raise ValueError("Paste a complete PCF ID")
+    if uid not in parts:
+        raise ValueError("No matching PCF ID in this scene. Check the full ID and case.")
+    target = parts[uid]
+    view = context.view_layer
+    if view.objects.get(target.name) != target or target.hide_viewport:
+        raise ValueError("Enable the object and its collection in the active view layer first")
+    if target.hide_select:
+        raise ValueError("Enable selection for the matching object in the Outliner first")
+    hidden = target.hide_get(view_layer=view)
+    if hidden and not reveal:
+        raise ValueError("The match is hidden. Enable Reveal Hidden Match and try again.")
+
+    previous = list(context.selected_objects)
+    active = view.objects.active
+    try:
+        if hidden:
+            target.hide_set(False, view_layer=view)
+            view.update()
+        space = context.space_data
+        if space and space.type == "VIEW_3D":
+            visible = target.visible_get(view_layer=view, viewport=space)
+        else:
+            visible = target.visible_get(view_layer=view)
+        if not visible:
+            raise ValueError("Check the collection, viewport filters and Local View first")
+        if target not in context.selectable_objects:
+            raise ValueError("Enable selection for the matching object and its collection first")
+        target.select_set(True, view_layer=view)
+        if not target.select_get(view_layer=view):
+            raise ValueError("The match cannot be selected in this view layer")
+        view.objects.active = target
+        for other in previous:
+            if other != target:
+                other.select_set(False, view_layer=view)
+    except (RuntimeError, TypeError, ValueError):
+        if target not in previous and target.select_get(view_layer=view):
+            target.select_set(False, view_layer=view)
+        if hidden:
+            target.hide_set(True, view_layer=view)
+        for other in previous:
+            if not other.select_get(view_layer=view):
+                other.select_set(True, view_layer=view)
+        view.objects.active = active
+        raise
+    return target
+
+
+def _frame_selected(context):
+    """Run only in the invoking viewport's drawing region, away from a camera."""
+    area = context.area
+    if bpy.app.background or not area or area.type != "VIEW_3D":
+        return False
+    window = next((region for region in area.regions if region.type == "WINDOW"), None)
+    if window is None:
+        return False
+    with context.temp_override(region=window):
+        region = context.region_data
+        if not region or region.view_perspective == "CAMERA":
+            return False
+        if not bpy.ops.view3d.view_selected.poll():
+            return False
+        try:
+            return bpy.ops.view3d.view_selected(use_all_regions=False) == {"FINISHED"}
+        except RuntimeError:
+            return False
+
+
 def _write_branch(path, parts, uid, omit):
     """Check both destinations before the exporter writes either file."""
     if not path.is_absolute() or path.suffix.lower() != ".glb" or not path.parent.is_dir():
@@ -85,6 +157,30 @@ class _Action:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
         return {"FINISHED"}
+
+
+class PCF_OT_find(_Action, Operator):
+    bl_idname = "pcf.find"
+    bl_label = "Select by PCF ID"
+    bl_description = "Select the single part or group matching the full case-sensitive PCF ID"
+    bl_options = {"UNDO"}
+    requires_active = False
+
+    part_id: StringProperty(name="PCF ID", options={"SKIP_SAVE"})
+    reveal: BoolProperty(default=False, options={"SKIP_SAVE"})
+    frame: BoolProperty(default=False, options={"SKIP_SAVE"})
+
+    def run(self, context, parts, obj):
+        if self.properties.is_property_set("part_id"):
+            part_id, reveal = self.part_id, self.reveal
+        else:
+            wm = context.window_manager
+            part_id, reveal = wm.pcf_find_id, wm.pcf_find_reveal
+        match = _select_match(context, parts, part_id, reveal)
+        if self.frame and not _frame_selected(context):
+            self.report({"INFO"}, "Selected. Frame from a 3D Viewport outside Camera View.")
+        else:
+            self.report({"INFO"}, "Selected " + match["pcf_id"])
 
 
 class PCF_OT_visibility(_Action, Operator):
@@ -244,6 +340,17 @@ class PCF_PT_assembly(Panel):
                 layout.label(text=line)
             layout.label(text="See docs/sidebar.md")
             return
+        if context.mode == "OBJECT":
+            # No assembly scan on redraw, even while editing a long ID.
+            wm = context.window_manager
+            search = layout.box().column(align=True)
+            search.prop(wm, "pcf_find_id", text="PCF ID")
+            search.prop(wm, "pcf_find_reveal")
+            buttons = search.row(align=True)
+            buttons.operator_context = "EXEC_DEFAULT"
+            buttons.enabled = bool(wm.pcf_find_id.strip())
+            buttons.operator("pcf.find", text="Select").frame = False
+            buttons.operator("pcf.find", text="Select & Frame").frame = True
         obj = _active(context)
         if obj:
             info = layout.box().column(align=True)
@@ -293,6 +400,7 @@ _CLASSES = (
         PCF_OT_split,
         PCF_OT_detach,
         PCF_OT_restore,
+        PCF_OT_find,
         PCF_OT_export_branch,
         PCF_PT_assembly,
     )
@@ -303,6 +411,9 @@ _CLASSES = (
 
 def unregister():
     old = getattr(bpy.types, "PCF_PT_assembly", None)
+    for key in getattr(old, "_pcf_find_fields", ()):
+        if hasattr(bpy.types.WindowManager, key):
+            delattr(bpy.types.WindowManager, key)
     for cls in reversed(getattr(old, "_pcf_sidebar_classes", ())):
         bpy.utils.unregister_class(cls)
 
@@ -310,6 +421,20 @@ def unregister():
 def register():
     # Text > Run Script creates new Python classes on every invocation.
     unregister()
+    if not _error:
+        # Session-only input. No property is added to the scene or its parts.
+        bpy.types.WindowManager.pcf_find_id = StringProperty(
+            name="PCF ID",
+            description="Paste the full case-sensitive pcf_id from the catalogue or manifest",
+            options={"SKIP_SAVE", "TEXTEDIT_UPDATE"},
+        )
+        bpy.types.WindowManager.pcf_find_reveal = BoolProperty(
+            name="Reveal Hidden Match",
+            description="Allow a hidden match to appear in this view layer. Collections stay unchanged",
+            default=False,
+            options={"SKIP_SAVE"},
+        )
+        PCF_PT_assembly._pcf_find_fields = ("pcf_find_id", "pcf_find_reveal")
     PCF_PT_assembly._pcf_sidebar_classes = _CLASSES
     for cls in _CLASSES:
         bpy.utils.register_class(cls)

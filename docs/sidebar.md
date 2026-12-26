@@ -23,7 +23,8 @@ session. The controls act on the open scene when you use them.
    Open `blender/pcf_panel.py` from this checkout. Choose **Text → Run Script**
    or press **Alt P** over the editor. Leave automatic script execution off.
 4. In a 3D Viewport, use **Object Mode**, press **N** to open the sidebar and
-   select **PCF → Static Assembly**. In the Outliner, select `lid.screw.02`.
+   select **PCF → Static Assembly**. Paste `lid.screw.02` into **PCF ID**
+   and click **Select & Frame**.
    Check that its mount parent is `lid`, its role is `fastener` and it has
    eight mesh users.
 5. Click **Split Shared Mesh**. The active screw keeps its ID and now has a
@@ -32,6 +33,30 @@ session. The controls act on the open scene when you use them.
 6. Click **Detach and Offset…**, choose local **Y**, enter **−0.25 m** and
    confirm. The screw leaves its parent. **Restore Active** puts it back on
    the lid and retains the mesh edit. Save your work under a new filename.
+
+## Find a part in a large assembly
+
+Copy a complete ID from the [offline catalogue](catalog.md) or the manifest's
+`parts` list. Paste it into **PCF ID**. Matching uses the object's `pcf_id`
+property, so a renamed object still works. Case matters. Surrounding whitespace
+is ignored. The sidebar reads the current scene when you click a button.
+Typing and pasting leave the selection unchanged.
+
+- **Select** makes the match the only selected object. An empty group such as
+  `lid` selects its mounting frame. Use **Isolate Branch** separately to inspect
+  the attached parts.
+- **Select & Frame** also frames the match in this 3D Viewport. In Camera
+  View, selection still works. Leave Camera View and click again to frame the
+  part without moving a scene camera.
+- **Reveal Hidden Match** lets either button reveal the one matching object
+  hidden with **H**, **Hide Inferred** or **Isolate Branch** in this view layer.
+  The checkbox starts off. Revealing a match leaves other objects and render
+  visibility unchanged.
+
+Hidden or excluded collections, disabled objects and selection locks still
+apply. Check the Outliner and Local View if the match is unavailable. A failed
+lookup leaves your current selection intact. The search controls use temporary
+window manager properties. They add no fields to the assembly or scene.
 
 ## What the controls affect
 
@@ -93,8 +118,10 @@ files. See the [rights notice](../NOTICE.md).
   Resolve duplicate IDs before using the tools.
 - For an automated check in a separate process, run
   `python tools/run_blender.py --threads 1 tests/blender_panel_smoke.py`.
-  It builds the cover in temporary storage, edits and reassembles it, audits
-  the exported branch and reopens the saved Blender file.
+  It builds the cover in temporary storage, checks exact IDs and restricted
+  visibility, edits and reassembles the cover, audits the exported branch and
+  reopens the saved Blender file. Check viewport framing interactively with
+  both `lid` and `lid.screw.02`.
 - To check the interactive steps, cancel a detach dialog, undo a confirmed
   offset and cancel the export chooser. The first two checks should leave
   the screw seated and the last should create no files.

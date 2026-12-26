@@ -25,6 +25,82 @@ def activate(obj):
     view.objects.active = obj
 
 
+def check_find(panel, parts, other):
+    """Exact lookup works without a PCF selection or a live viewport."""
+    context = bpy.context
+    view = context.view_layer
+    wm = context.window_manager
+    uid = "lid.screw.02"
+    target = parts[uid]
+    neighbour = parts["lid.screw.01"]
+    find = bpy.ops.pcf.find
+
+    def rejected(query, reason, reveal=False):
+        before = view.objects.active, set(context.selected_objects)
+        try:
+            panel["_select_match"](context, parts, query, reveal)
+        except ValueError as exc:
+            assert reason in str(exc), str(exc)
+        else:
+            raise AssertionError(f"Unexpected selection for {query!r}")
+        assert before == (view.objects.active, set(context.selected_objects))
+
+    activate(other)
+    neighbour.select_set(True)
+    assert find.poll() and not wm.pcf_find_reveal
+    rejected("  ", "complete")
+    rejected("lid.screw", "full ID")
+    rejected(uid.upper(), "case")
+    saved_name = target.name
+    target.name = "Renamed object"
+    rejected(target.name, "full ID")
+    wm.pcf_find_id = "  " + uid + "  "
+    assert find() == {"FINISHED"}
+    assert view.objects.active == target and set(context.selected_objects) == {target}
+    target.name = saved_name
+
+    # A group is itself a valid match. A background run skips framing.
+    assert find(part_id="lid", frame=True) == {"FINISHED"}
+    assert view.objects.active == parts["lid"] and set(context.selected_objects) == {parts["lid"]}
+    target.hide_set(True)
+    neighbour.hide_set(True)
+    target.hide_render = True
+    rejected(uid, "Reveal Hidden Match")
+    assert target.hide_get()
+    wm.pcf_find_reveal = True
+    assert find() == {"FINISHED"}
+    wm.pcf_find_reveal = False
+    assert not target.hide_get() and target.hide_render and neighbour.hide_get()
+    assert view.objects.active == target and target.data == neighbour.data
+    target.hide_render = False
+    neighbour.hide_set(False)
+
+    # A view-layer restriction is never lifted by per-object reveal.
+    activate(other)
+    target.hide_select = True
+    rejected(uid, "selection", True)
+    assert target.hide_select
+    target.hide_select = False
+    collection = view.layer_collection.children[target.users_collection[0].name]
+    target.hide_set(True)
+    collection.hide_viewport = True
+    view.update()
+    rejected(uid, "collection", True)
+    assert collection.hide_viewport
+    collection.hide_viewport = False
+    view.update()
+    assert target.hide_get()
+    target.hide_set(False)
+    collection.exclude = True
+    view.update()
+    rejected(uid, "collection", True)
+    assert collection.exclude
+    collection.exclude = False
+    view.update()
+    assert find(part_id="lid") == {"FINISHED"}
+    wm.pcf_find_id = ""
+
+
 def check(panel, folder):
     from access_cover import build
     from pcf_blend import clean_scene, index_parts
@@ -45,6 +121,9 @@ def check(panel, folder):
     assert index_parts() == parts and view.objects.active == lid
     assert all(obj.matrix_world == snapshot[key] for key, obj in parts.items())
     assert all("UNDO" in cls.bl_options for cls in panel["_CLASSES"][:4])
+    check_find(panel, parts, other)
+    assert index_parts() == parts and view.objects.active == lid
+    assert all(obj.matrix_world == snapshot[key] for key, obj in parts.items())
 
     screw["pcf_evidence"] = "inferred"
     assert ops.visibility(action="HIDE") == {"FINISHED"}
@@ -156,7 +235,9 @@ def main():
     finally:
         panel["unregister"]()
     assert not hasattr(bpy.types, "PCF_PT_assembly")
-    print("PCF_PANEL_OK: visibility, independent edit, local offset, restore, branch audit, reopen")
+    assert not hasattr(bpy.types.WindowManager, "pcf_find_id")
+    assert not hasattr(bpy.types.WindowManager, "pcf_find_reveal")
+    print("PCF_PANEL_OK: ID lookup, visibility, split, offset, restore, branch audit, reopen")
 
 
 if __name__ == "__main__":
