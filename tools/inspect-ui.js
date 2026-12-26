@@ -1,0 +1,587 @@
+// SPDX-License-Identifier: MIT
+"use strict";
+
+// The page also works from file://. Only the supplied library can request a unit.
+(() => {
+  const $ = id => document.getElementById(id);
+  const all = selector => document.querySelectorAll(selector);
+  const chinese = /^zh(?:-|$)/i.test(document.documentElement.lang);
+  const zh = {
+    "Assembly inspector": "装配检查器", "Assembly": "总成", "Complete assembly files": "整件文件",
+    "Download the assembly GLB": "下载整件 GLB", "Download the assembly JSON": "下载整件 JSON",
+    "Download the Blender file": "下载 Blender 文件", "Library": "资料库", "Atlas": "图册",
+    "Open files": "打开文件", "Dismiss": "关闭", "Reading geometry…": "正在读取几何数据…",
+    "Drop the files here": "松开以载入文件", "Offline workspace": "离线工作区",
+    "Inspect a local assembly": "检查本地总成", "Choose files": "选择文件",
+    "Drop one PCF GLB here. Include its matching JSON to download individual parts.": "将一个 PCF GLB 拖到这里。附上配套的 JSON 后即可单独下载零件。",
+    "Files stay on this device.": "文件只在本机读取。", "3D inspection": "三维检查", "Surface": "表面显示",
+    "Material": "材质", "Clay": "素模", "Evidence": "依据", "Highlight": "标记选中件",
+    "Toggle the selection highlight": "切换选中件的标记色与原色", "Assembly view": "总成视图",
+    "Zoom in": "放大", "Zoom out": "缩小", "Fit visible parts": "框选全部可见件",
+    "All parts are hidden.": "所有零件均已隐藏。", "Show all": "全部显示", "visible": "可见",
+    "WebGL 2 is unavailable. You can still inspect the part list and download parts with the matching JSON.": "当前无法使用 WebGL 2。仍可检查零件列表，配套 JSON 可用于下载单件。",
+    "Arrow keys orbit. Shift and arrow keys pan. Plus and minus zoom. F fits the visible parts. Home resets the camera.": "方向键环绕，按住 Shift 平移，加减键缩放，F 框选可见件，Home 重置相机。",
+    "Camera direction": "相机方向", "Front": "正面", "Back": "背面", "Left": "左侧", "Right": "右侧",
+    "Top": "俯视", "Oblique": "斜视", "Reset camera": "重置相机", "Reset": "重置",
+    "Click to select · Drag to orbit · Shift + drag to pan · Scroll to zoom": "单击选中 · 拖动环绕 · Shift 加拖动平移 · 滚轮缩放",
+    "Tap to select · Drag to orbit · Two fingers to pan or zoom": "轻点选中 · 拖动环绕 · 双指平移或缩放",
+    "Parts": "零件", "Details": "详情", "Search ID, material or source": "查找 ID、材质或来源",
+    "Search parts": "查找零件", "No matching parts.": "未找到匹配零件。", "Clear selection": "取消选择",
+    "Isolate": "仅看此件", "Hide": "隐藏", "Show": "显示", "Catalogue": "目录",
+    "Select a part in the list or the view to inspect it.": "从列表或视图中选择一个零件，查看详情。",
+    "glTF coordinates in metres, Y up": "glTF 坐标，单位为米，Y 轴向上",
+    "Min": "最小", "Max": "最大", "Size": "尺寸", "Save part": "下载单件",
+    "Download this part as GLB": "下载单件 GLB", "Download this part as JSON": "下载单件 JSON",
+    "Add the matching JSON to save individual parts.": "添加配套 JSON 后即可下载单件。", "Add JSON": "添加 JSON",
+    "Selected part": "选中零件", "Parent": "父节点", "Role": "用途", "Triangles": "三角面",
+    "Materials": "材质", "Source": "来源", "Hidden": "已隐藏", "Film": "电影", "Production": "制作资料",
+    "Product": "商品", "Inferred": "推断", "Example": "示例", "Design": "设计", "Unknown": "未知",
+    "Could not load the assembly.": "无法载入总成。", "Could not save this part.": "无法下载此件。",
+    "Select one GLB and optionally one JSON.": "请选择一个 GLB，可随附一个 JSON。",
+    "The JSON does not match this PCF assembly.": "JSON 与当前 PCF 总成不匹配。",
+    "This part ID is absent from the current unit.": "当前单元没有这个零件 ID。",
+    "The extractor only supports individual mesh parts.": "导出工具只支持独立网格零件。"
+  };
+  const t = label => chinese && Object.hasOwn(zh, label) ? zh[label] : label;
+  if (chinese) {
+    document.title = t("Assembly inspector") + " · PCF";
+    for (const el of all("[data-ui]")) el.textContent = t(el.textContent);
+    for (const attr of ["title", "aria-label", "placeholder"]) {
+      for (const el of all("[" + attr + "]")) el.setAttribute(attr, t(el.getAttribute(attr)));
+    }
+    $("other").lang = "en";
+    $("other").textContent = "English";
+  }
+
+  const library = globalThis.PCFLibrary;
+  const canvas = $("canvas"), list = $("list"), query = $("query");
+  const viewer = globalThis.PCFRenderer.create(canvas);
+  const integer = new Intl.NumberFormat(chinese ? "zh-CN" : "en");
+  const colours = new Map([
+    ["film", "#58c8e8"], ["production", "#8d9deb"], ["product", "#4ec2aa"],
+    ["inferred", "#e7a464"], ["example", "#80aeca"], ["design", "#b992d6"],
+    ["unknown", "#8999a6"]
+  ]);
+  const evidence = key => colours.has(key) ? key : "unknown";
+  const label = key => t(key[0].toUpperCase() + key.slice(1));
+  const press = (el, value) => el.setAttribute("aria-pressed", String(value));
+  const hidden = new Set();
+  let current, selected = null, only = false, mark = true, finish = "material";
+  let request = 0, cached = null, focusItem = null;
+
+  function add(container, tag, value) {
+    const el = document.createElement(tag);
+    el.textContent = value;
+    container.append(el);
+    return el;
+  }
+
+  function notice(message, error) {
+    $("message").textContent = t(message) + (error?.message ? " " + error.message : "");
+    $("notice").hidden = !message;
+  }
+  $("dismiss").onclick = () => notice("");
+
+  function panel(name) {
+    $("panel").dataset.panel = name;
+    for (const button of all("#tabs button")) press(button, button.dataset.panel === name);
+    if (name === "parts" && selected) revealRow(current.index.get(selected).button);
+  }
+  for (const button of all("#tabs button")) button.onclick = () => panel(button.dataset.panel);
+
+  function available() {
+    $("workspace").classList.toggle("no-webgl", !viewer.available);
+    $("fallback").hidden = viewer.available;
+  }
+  function resize() {
+    if (!current) return;
+    viewer.resize();
+    available();
+  }
+  if (globalThis.ResizeObserver) new ResizeObserver(resize).observe($("surface"));
+  window.addEventListener("resize", resize);
+  canvas.addEventListener("webglcontextlost", available);
+  canvas.addEventListener("webglcontextrestored", resize);
+  window.addEventListener("pagehide", event => { if (!event.persisted) viewer.dispose(); });
+
+  function draw(fit = false) {
+    const count = only ? 1 : current.index.size - hidden.size;
+    viewer.show({selected, only, hidden: [...hidden], finish, mark});
+    if (fit && count) viewer.fit();
+    available();
+    $("blank").hidden = !!count || !viewer.available;
+    $("legend").hidden = finish !== "evidence";
+    $("visible").textContent = integer.format(count) + " / " + integer.format(current.index.size) + " " + t("visible");
+    list.classList.toggle("solo", only);
+    for (const el of all("[data-restore]")) el.disabled = !only && !hidden.size;
+    press($("isolate"), only);
+    $("hide").textContent = t(hidden.has(selected) ? "Show" : "Hide");
+    if (selected) {
+      const el = current.index.get(selected).button;
+      el.classList.toggle("muted", hidden.has(selected));
+      el.title = selected + (hidden.has(selected) ? " · " + t("Hidden") : "");
+      el.setAttribute("aria-label", el.title);
+    }
+  }
+
+  function metres(number) {
+    if (!number) return "0";
+    if (Math.abs(number) < .0001 || Math.abs(number) >= 1e5) return number.toExponential(2);
+    return number.toFixed(Math.abs(number) < .1 ? 5 : 3);
+  }
+
+  function details() {
+    const row = selected ? current.index.get(selected).row : current.total;
+    const unit = current.unit;
+    $("scope").textContent = t(selected ? "Selected part" : "Assembly");
+    $("identity").textContent = selected || current.title;
+    $("clear").hidden = $("actions").hidden = !selected;
+    $("prompt").hidden = !!selected;
+    $("catalog").hidden = !(selected && unit?.catalog);
+    if (!$("catalog").hidden) $("catalog").href = unit.catalog + "#part=" + encodeURIComponent(selected);
+    $("exports").hidden = !selected || !current.manifest;
+    $("pair").hidden = !!library || !!current.manifest;
+    const facts = $("facts");
+    facts.replaceChildren();
+    function field(name, value) {
+      add(facts, "dt", t(name));
+      add(facts, "dd", value || "—");
+    }
+    if (selected) {
+      field("Evidence", label(evidence(row.evidence)));
+      if (row.role) field("Role", row.role);
+      if (row.parent) field("Parent", row.parent);
+    }
+    field("Triangles", integer.format(row.triangles));
+    field("Materials", selected ? row.materials.join(", ") : integer.format(row.materials.size));
+    if (selected) field("Source", row.source);
+    $("axes").replaceChildren();
+    const [lo, hi] = row.bounds;
+    for (let i = 0; i < 3; i++) {
+      const tr = add($("axes"), "tr", "");
+      add(tr, "th", "XYZ"[i]).scope = "row";
+      for (const v of [lo[i], hi[i], hi[i] - lo[i]]) add(tr, "td", metres(v));
+    }
+    $("info").scrollTop = 0;
+  }
+
+  function revealRow(el) {
+    if (el.hidden || !list.clientHeight) return;
+    if (el.offsetTop < list.scrollTop) list.scrollTop = el.offsetTop;
+    const bottom = el.offsetTop + el.offsetHeight;
+    if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+  }
+
+  function rove(el) {
+    if (focusItem) focusItem.tabIndex = -1;
+    focusItem = el;
+    if (el) el.tabIndex = 0;
+  }
+  function search() {
+    const words = query.value.toLowerCase().trim().split(/\s+/);
+    let n = 0, first;
+    for (const entry of current.index.values()) {
+      const match = words.every(w => entry.text.includes(w));
+      entry.button.hidden = !match;
+      if (match) {
+        n++;
+        first ||= entry.button;
+      }
+    }
+    $("empty").hidden = !!n;
+    $("count").textContent = integer.format(n);
+    list.scrollTop = 0;
+    const item = current.index.get(selected)?.button;
+    rove(item && !item.hidden ? item : first);
+  }
+  query.oninput = search;
+  query.onkeydown = event => {
+    if (event.isComposing) return;
+    const first = list.querySelector("button:not([hidden])");
+    if (event.key === "Enter" && first) {
+      const id = query.value.trim();
+      select(current.index.has(id) ? id : first.dataset.id);
+    } else if (event.key === "ArrowDown" && first) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+  list.onclick = event => {
+    const el = event.target.closest("button");
+    if (el) select(el.dataset.id);
+  };
+  list.onkeydown = event => {
+    const key = event.key;
+    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(key)) return;
+    event.preventDefault();
+    const items = Array.from(list.querySelectorAll("button:not([hidden])"));
+    const at = items.indexOf(event.target);
+    const next = key === "Home" ? items[0] : key === "End" ? items.at(-1)
+      : items[at + (key === "ArrowDown" ? 1 : -1)];
+    if (next) {
+      rove(next);
+      next.focus();
+    }
+  };
+
+  function select(id, push = true) {
+    if (id && !current.index.has(id)) {
+      notice("This part ID is absent from the current unit.");
+      id = null;
+    }
+    if (selected) press(current.index.get(selected).button, false);
+    const fit = only;
+    selected = id;
+    cached = null;
+    if (id) {
+      hidden.delete(id);
+      const item = current.index.get(id).button;
+      if (item.hidden) {
+        query.value = "";
+        search();
+      }
+      press(item, true);
+      rove(item);
+      revealRow(item);
+    } else {
+      only = false;
+    }
+    panel(id ? "info" : "parts");
+    details();
+    draw(fit);
+    if (library) address(!push);
+  }
+
+  $("clear").onclick = () => select(null);
+  $("hide").onclick = () => {
+    const fit = only || hidden.size === current.index.size;
+    only = false;
+    if (!hidden.delete(selected)) hidden.add(selected);
+    draw(fit);
+  };
+  $("isolate").onclick = () => {
+    hidden.delete(selected);
+    only = !only;
+    draw(true);
+  };
+  for (const button of all("[data-restore]")) button.onclick = () => {
+    for (const id of hidden) {
+      const el = current.index.get(id).button;
+      el.classList.remove("muted");
+      el.title = id;
+      el.setAttribute("aria-label", id);
+    }
+    hidden.clear();
+    only = false;
+    draw(true);
+  };
+  $("mark").onclick = () => { mark = !mark; press($("mark"), mark); draw(); };
+  for (const button of all("[data-finish]")) button.onclick = () => {
+    finish = button.dataset.finish;
+    for (const el of all("[data-finish]")) press(el, button === el);
+    draw();
+  };
+
+  // The pointer coordinates passed to the renderer are CSS pixels, including
+  // on high-density screens. No part transforms or time-based motion are used.
+  const pointers = new Map();
+  let tap = null;
+  function direction(name) {
+    for (const el of all("[data-view]")) press(el, name === el.dataset.view);
+    if (name) viewer.direction(name);
+  }
+  function orbit(dx, dy) {
+    viewer.orbit(dx, dy);
+    direction(null);
+  }
+  for (const el of all("[data-view]")) el.onclick = () => direction(el.dataset.view);
+  $("reset").onclick = () => direction("quarter");
+  $("near").onclick = () => viewer.zoom(1.25);
+  $("far").onclick = () => viewer.zoom(.8);
+  $("fit").onclick = () => viewer.fit();
+  canvas.oncontextmenu = event => event.preventDefault();
+  canvas.onpointerdown = event => {
+    if (event.button > 2) return;
+    const {pointerId, clientX: x, clientY: y} = event;
+    canvas.setPointerCapture(pointerId);
+    const pan = event.button !== 0 || event.shiftKey;
+    pointers.set(pointerId, {x, y, pan});
+    tap = !pan && pointers.size === 1 ? {x, y} : null;
+  };
+  canvas.onpointermove = event => {
+    const prev = pointers.get(event.pointerId);
+    if (!prev) return;
+    const x = event.clientX, y = event.clientY;
+    if (tap && Math.hypot(tap.x-x, tap.y-y) < 4) return;
+    tap = null;
+    const dx = x-prev.x, dy = y-prev.y;
+    if (pointers.size === 2) {
+      const other = [...pointers.values()].find(p => p !== prev);
+      const before = Math.hypot(prev.x-other.x, prev.y-other.y);
+      const after = Math.hypot(x-other.x, y-other.y);
+      if (before > 3 && after > 3) viewer.zoom(after/before);
+      viewer.pan(dx/2, dy/2);
+    } else if (pointers.size === 1) {
+      if (prev.pan || event.shiftKey) viewer.pan(dx,dy);
+      else orbit(dx,dy);
+    }
+    prev.x = x;
+    prev.y = y;
+  };
+  canvas.onpointerup = event => {
+    if (!pointers.delete(event.pointerId) || !tap) return;
+    const bounds = canvas.getBoundingClientRect();
+    if (Math.hypot(tap.x-event.clientX, tap.y-event.clientY) < 4) {
+      select(viewer.pick(event.clientX-bounds.left, event.clientY-bounds.top));
+    }
+    tap = null;
+  };
+  canvas.onpointercancel = canvas.onlostpointercapture = event => {
+    if (pointers.delete(event.pointerId)) tap = null;
+  };
+  canvas.addEventListener("wheel", event => {
+    event.preventDefault();
+    const units = [1,16,canvas.clientHeight][event.deltaMode] || 1;
+    viewer.zoom(Math.exp(Math.max(-1, Math.min(1, -event.deltaY*units*.0016))));
+  }, {passive: false});
+  canvas.onkeydown = event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key;
+    if (key.startsWith("Arrow")) {
+      const dx = key === "ArrowLeft" ? -24 : key === "ArrowRight" ? 24 : 0;
+      const dy = key === "ArrowUp" ? -24 : key === "ArrowDown" ? 24 : 0;
+      if (event.shiftKey) viewer.pan(dx,dy);
+      else orbit(dx,dy);
+    } else if (key === "+" || key === "=") viewer.zoom(1.25);
+    else if (key === "-") viewer.zoom(.8);
+    else if (key.toLowerCase() === "f") viewer.fit();
+    else if (key === "Home") direction("quarter");
+    else return;
+    event.preventDefault();
+  };
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && selected && event.target !== query && event.target !== $("unit")) {
+      select(null);
+    }
+  });
+
+  function manifestIndex(doc, rows) {
+    if (!doc || doc.schema_version !== 1 || doc.basis !== "glTF" ||
+        doc.units !== "m" || !Array.isArray(doc.parts)) return null;
+    const parts = new Map();
+    for (const item of doc.parts) {
+      if (typeof item?.id !== "string" || !item.id || parts.has(item.id)) return null;
+      if (item.kind === "batch") throw new Error(t("The extractor only supports individual mesh parts."));
+      if (item.kind !== "part" && item.kind !== "group") return null;
+      parts.set(item.id, item);
+    }
+    if (doc.parts.filter(p => p.kind === "part").length !== rows.length) return null;
+    return rows.every(r => parts.get(r.id)?.kind === "part") ? parts : null;
+  }
+
+  // This precheck enables the download controls. PCFExtract.one does the
+  // authoritative validation of geometry, hierarchy and installation records.
+  function pair(manifest) {
+    let parts;
+    try {
+      parts = manifestIndex(manifest, current.rows);
+      if (!parts) notice("The JSON does not match this PCF assembly.");
+    } catch (error) {
+      notice(error.message);
+    }
+    current.manifest = parts ? manifest : null;
+    cached = null;
+  }
+  function save(format) {
+    try {
+      notice("");
+      cached ||= globalThis.PCFExtract.one(current.bytes, current.manifest, selected);
+      const json = format === "json";
+      const file = new Blob([json ? JSON.stringify(cached.manifest, null, 2) + "\n" : cached.glb],
+        {type: json ? "application/json" : "model/gltf-binary"});
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = "part-" + selected.replace(/[^A-Za-z0-9_.-]+/g, "_").slice(0,160) + "." + format;
+      document.body.append(link);
+      try { link.click(); }
+      finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      }
+    } catch (error) {
+      notice("Could not save this part.", error);
+    }
+  }
+  $("part-glb").onclick = () => save("glb");
+  $("part-json").onclick = () => save("json");
+
+  function open(bytes, manifest, title, unit, part) {
+    const rows = viewer.load(bytes);
+    const total = {materials: new Set(), triangles: 0, bounds: [Array(3).fill(Infinity), Array(3).fill(-Infinity)]};
+    const index = new Map(), categories = new Set();
+    const fragment = document.createDocumentFragment();
+    for (const row of rows) {
+      const key = evidence(row.evidence);
+      categories.add(key);
+      total.triangles += row.triangles;
+      row.materials.forEach(name => total.materials.add(name));
+      for (let i = 0; i < 3; i++) {
+        total.bounds[0][i] = Math.min(total.bounds[0][i], row.bounds[0][i]);
+        total.bounds[1][i] = Math.max(total.bounds[1][i], row.bounds[1][i]);
+      }
+      const button = add(fragment, "button", "");
+      button.type = "button";
+      button.tabIndex = -1;
+      button.title = button.dataset.id = row.id;
+      button.style.setProperty("--swatch", colours.get(key));
+      press(button, false);
+      add(button, "span", row.id);
+      const text = [row.id, row.role, row.parent, row.source, row.evidence, label(key),
+        ...row.materials].join(" ").toLowerCase();
+      index.set(row.id, {row, text, button});
+    }
+    current = {bytes, manifest: null, title, unit, rows, index, total};
+    if (manifest !== undefined) pair(manifest);
+    pointers.clear();
+    tap = selected = null;
+    hidden.clear();
+    only = false;
+    query.value = "";
+    list.replaceChildren(fragment);
+    $("legend").replaceChildren();
+    for (const [key, colour] of colours) {
+      if (categories.has(key)) add($("legend"), "span", label(key)).style.setProperty("--swatch", colour);
+    }
+    $("welcome").hidden = true;
+    $("workspace").hidden = false;
+    $("local").hidden = !!library;
+    $("filename").textContent = title;
+    if (unit) {
+      $("unit").value = unit.key;
+      for (const type of ["glb", "json", "blend"]) {
+        const link = $("whole-" + type);
+        link.hidden = !unit[type];
+        if (unit[type]) link.href = unit[type];
+      }
+    }
+    for (const el of all("[data-view]")) press(el, el.dataset.view === "quarter");
+    search();
+    resize();
+    select(part || null, false);
+  }
+
+  function busy(value) {
+    $("busy").hidden = !value;
+    $("workspace").inert = value;
+    $("whole").inert = value || !current?.unit;
+    $("other").inert = value;
+  }
+
+  async function load(read, unit = null, part = null) {
+    const ticket = ++request;
+    notice("");
+    busy(true);
+    try {
+      const data = await read();
+      if (ticket !== request) return;
+      if (data.glb) open(data.glb, data.manifest, unit ? unit.title : data.title, unit, part);
+      else {
+        pair(data.manifest);
+        details();
+      }
+    } catch (error) {
+      if (ticket !== request) return;
+      notice("Could not load the assembly.", error);
+      if (current?.unit) {
+        $("unit").value = current.unit.key;
+        address(true);
+      }
+    } finally {
+      if (ticket === request) busy(false);
+    }
+  }
+
+  function files(input) {
+    const glb = input.filter(f => /\.glb$/i.test(f.name));
+    const json = input.filter(f => /\.json$/i.test(f.name));
+    if (glb.length > 1 || json.length > 1 || glb.length + json.length !== input.length ||
+        (!glb.length && (!current || !json.length))) {
+      notice("Select one GLB and optionally one JSON.");
+      return;
+    }
+    load(async () => {
+      const bytes = await glb[0]?.arrayBuffer();
+      let manifest;
+      if (json.length) {
+        const text = await json[0].text();
+        try { manifest = JSON.parse(text.replace(/^\uFEFF/, "")); }
+        catch { manifest = null; }
+      }
+      return {glb: bytes, manifest, title: glb[0]?.name};
+    });
+  }
+  function choose(accept) {
+    const input = $("files");
+    input.accept = accept;
+    input.multiple = accept.includes(",");
+    input.value = "";
+    input.click();
+  }
+  for (const button of all("[data-open]")) button.onclick = () => choose(".glb,.json");
+  $("attach").onclick = () => choose(".json");
+  $("files").onchange = event => files([...event.target.files]);
+  document.addEventListener("dragover", event => {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = library ? "none" : "copy";
+    $("drop").hidden = !!library;
+  });
+  document.addEventListener("dragleave", event => {
+    if (!event.relatedTarget) $("drop").hidden = true;
+  });
+  document.addEventListener("drop", event => {
+    event.preventDefault();
+    $("drop").hidden = true;
+    if (!library) files([...event.dataTransfer.files]);
+  });
+
+  function address(replace) {
+    let hash = "#unit=" + encodeURIComponent(current.unit.key);
+    if (selected) hash += "&part=" + encodeURIComponent(selected);
+    if (library.other) $("other").href = library.other.split("#")[0] + hash;
+    if (location.hash === hash) return;
+    if (!replace) location.hash = hash;
+    else {
+      try { history.replaceState(null, "", hash); }
+      catch { location.replace(hash); }
+    }
+  }
+  function route() {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const unit = library.units.find(u => u.key === params.get("unit")) || library.units[0];
+    const part = params.get("part") || null;
+    if (unit !== current?.unit) {
+      $("unit").value = unit.key;
+      load(() => library.load(unit.key), unit, part);
+    } else {
+      // A back navigation can supersede an in-flight read of a different unit.
+      ++request;
+      busy(false);
+      $("unit").value = unit.key;
+      if (part !== selected) select(part, false);
+      else address(true);
+    }
+  }
+  if (library) {
+    $("library").hidden = $("links").hidden = false;
+    $("home").hidden = !library.home;
+    $("other").hidden = !library.other;
+    if (library.home) $("home").href = library.home;
+    for (const unit of library.units) add($("unit"), "option", unit.title).value = unit.key;
+    $("unit").onchange = () => { location.hash = "#unit=" + encodeURIComponent($("unit").value); };
+    window.addEventListener("hashchange", route);
+    route();
+  } else {
+    $("welcome").hidden = false;
+  }
+})();

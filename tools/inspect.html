@@ -1,0 +1,192 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Assembly inspector · PCF</title>
+  <link rel="stylesheet" href="inspect.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 38 38" fill="none" aria-hidden="true">
+        <path d="M19 2 35 11 19 20 3 11Z" fill="#234257" stroke="#8ecce6" stroke-width="2"/>
+        <path d="m3 18 16 9 16-9M3 25l16 9 16-9" stroke="#8ecce6" stroke-width="2.5"/>
+        <path d="m19 7 7 4-7 4-7-4Z" fill="#ffb365"/>
+      </svg>
+      <strong>PCF</strong><h1 data-ui>Assembly inspector</h1>
+    </div>
+    <div id="library" hidden>
+      <select id="unit" aria-label="Assembly"></select>
+      <nav id="whole" class="files" aria-label="Complete assembly files">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+        <a id="whole-glb" download title="Download the assembly GLB">GLB</a>
+        <a id="whole-json" download title="Download the assembly JSON">JSON</a>
+        <a id="whole-blend" download title="Download the Blender file">BLEND</a>
+      </nav>
+    </div>
+    <nav id="links" aria-label="Library" hidden>
+      <a id="home"><span aria-hidden="true">←</span> <span data-ui>Atlas</span></a>
+      <a id="other" lang="zh-CN">中文</a>
+    </nav>
+    <div id="local" hidden>
+      <span id="filename"></span>
+      <button type="button" data-open data-ui>Open files</button>
+    </div>
+    <input type="file" id="files" accept=".glb,.json" multiple hidden>
+  </header>
+
+  <div id="notice" role="alert" hidden>
+    <span id="message"></span><button id="dismiss" aria-label="Dismiss" type="button">×</button>
+  </div>
+  <div id="busy" class="plate" role="status" hidden><span data-ui>Reading geometry…</span></div>
+  <div id="drop" class="plate" hidden><span data-ui>Drop the files here</span></div>
+  <noscript>This local viewer needs JavaScript.</noscript>
+
+  <main id="welcome" hidden>
+    <section class="entry">
+      <svg class="sketch" viewBox="0 0 360 228" fill="none" aria-hidden="true">
+        <g stroke="#355369" stroke-dasharray="4 6">
+          <path d="M16 71h328M16 157h328M180 3v221M77 71v94m206-94v94M117 50v114m126-114v114"/>
+          <ellipse cx="180" cy="164" rx="133" ry="48"/>
+        </g>
+        <g stroke="#8ecce6" stroke-width="1.5">
+          <path d="M77 154v16a103 36 0 0 0 206 0v-16" fill="#132a39"/>
+          <path d="M77 154a103 36 0 1 0 206 0 103 36 0 1 0-206 0m45 0a58 20 0 1 1 116 0 58 20 0 1 1-116 0" fill="#1b3749" fill-rule="evenodd"/>
+          <path d="M77 68v13a103 36 0 0 0 206 0V68" fill="#122637"/>
+          <path d="M77 68a103 36 0 1 0 206 0 103 36 0 1 0-206 0m51 0a52 18 0 1 1 104 0 52 18 0 1 1-104 0" fill="#1d394b" fill-rule="evenodd"/>
+          <ellipse cx="180" cy="68" rx="65" ry="23" stroke="#507d96"/>
+          <g fill="#091017">
+            <ellipse cx="99" cy="68" rx="7" ry="3"/><ellipse cx="261" cy="68" rx="7" ry="3"/>
+            <ellipse cx="140" cy="93" rx="7" ry="3"/><ellipse cx="220" cy="93" rx="7" ry="3"/>
+            <ellipse cx="140" cy="43" rx="7" ry="3"/><ellipse cx="220" cy="43" rx="7" ry="3"/>
+          </g>
+        </g>
+        <g stroke="#ffb365" stroke-width="2">
+          <path d="M99 77v77m162-77v77" stroke-dasharray="5 5"/>
+          <ellipse cx="99" cy="154" rx="7" ry="3"/><ellipse cx="261" cy="154" rx="7" ry="3"/>
+          <path d="m279 53 22-22h31"/><circle cx="279" cy="53" r="3" fill="#ffb365"/>
+        </g>
+      </svg>
+      <div>
+        <div class="eyebrow" data-ui>Offline workspace</div>
+        <h2 data-ui>Inspect a local assembly</h2>
+        <p data-ui>Drop one PCF GLB here. Include its matching JSON to download individual parts.</p>
+        <button class="primary" type="button" data-open data-ui>Choose files</button>
+        <small data-ui>Files stay on this device.</small>
+      </div>
+    </section>
+  </main>
+
+  <main id="workspace" hidden>
+    <section class="stage" aria-label="3D inspection">
+      <div class="bar">
+        <div class="switch" id="finishes" role="group" aria-label="Surface">
+          <button type="button" data-finish="material" aria-pressed="true" data-ui>Material</button>
+          <button type="button" data-finish="clay" aria-pressed="false" data-ui>Clay</button>
+          <button type="button" data-finish="evidence" aria-pressed="false" data-ui>Evidence</button>
+        </div>
+        <button type="button" id="mark" aria-pressed="true" title="Toggle the selection highlight">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><path d="M9 9h6v6H9z" fill="currentColor"/></svg>
+          <span data-ui>Highlight</span>
+        </button>
+      </div>
+      <div id="surface">
+        <canvas id="canvas" tabindex="0" aria-label="Assembly view" aria-describedby="keyboard"></canvas>
+        <div class="reticle" aria-hidden="true"></div>
+        <span id="visible" role="status"></span>
+        <div id="zoom">
+          <button type="button" id="near" aria-label="Zoom in" title="Zoom in">+</button>
+          <button type="button" id="fit" aria-label="Fit visible parts" title="Fit visible parts">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M8 8h8v8H8z"/></svg>
+          </button>
+          <button type="button" id="far" aria-label="Zoom out" title="Zoom out">−</button>
+        </div>
+        <div id="legend" hidden></div>
+        <div id="blank" hidden>
+          <p data-ui>All parts are hidden.</p>
+          <button type="button" data-restore data-ui>Show all</button>
+        </div>
+        <p id="fallback" hidden data-ui>WebGL 2 is unavailable. You can still inspect the part list and download parts with the matching JSON.</p>
+        <p id="keyboard" class="sr" data-ui>Arrow keys orbit. Shift and arrow keys pan. Plus and minus zoom. F fits the visible parts. Home resets the camera.</p>
+      </div>
+      <div class="directions">
+        <div class="switch" id="views" role="group" aria-label="Camera direction">
+          <button type="button" data-view="front" data-ui>Front</button>
+          <button type="button" data-view="back" data-ui>Back</button>
+          <button type="button" data-view="left" data-ui>Left</button>
+          <button type="button" data-view="right" data-ui>Right</button>
+          <button type="button" data-view="top" data-ui>Top</button>
+          <button type="button" data-view="quarter" data-ui>Oblique</button>
+        </div>
+        <button type="button" id="reset" title="Reset camera" aria-label="Reset camera">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 2 8"/></svg>
+          <span data-ui>Reset</span>
+        </button>
+      </div>
+      <div class="hints">
+        <span class="mouse" data-ui>Click to select · Drag to orbit · Shift + drag to pan · Scroll to zoom</span>
+        <span class="touch" data-ui>Tap to select · Drag to orbit · Two fingers to pan or zoom</span>
+      </div>
+    </section>
+    <aside id="panel" data-panel="parts">
+      <div class="switch" id="tabs">
+        <button type="button" data-panel="parts" aria-pressed="true" data-ui>Parts</button>
+        <button type="button" data-panel="info" aria-pressed="false" data-ui>Details</button>
+      </div>
+      <section id="parts">
+        <div class="row">
+          <h2><span class="eyebrow" data-ui>Parts</span> <span id="count" role="status"></span></h2>
+          <button type="button" data-restore data-ui>Show all</button>
+        </div>
+        <label class="search">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+          <input type="search" id="query" placeholder="Search ID, material or source" aria-label="Search parts" autocomplete="off" spellcheck="false">
+        </label>
+        <div id="list" role="group" aria-label="Parts"></div>
+        <p id="empty" hidden data-ui>No matching parts.</p>
+      </section>
+      <section id="info" aria-label="Details">
+        <div class="row">
+          <h2 class="eyebrow" id="scope"></h2>
+          <button type="button" id="clear" aria-label="Clear selection" title="Clear selection" hidden>×</button>
+        </div>
+        <h3 id="identity" dir="auto"></h3>
+        <div id="actions" hidden>
+          <button type="button" id="isolate" aria-pressed="false" data-ui>Isolate</button>
+          <button type="button" id="hide" data-ui>Hide</button>
+          <a id="catalog" hidden><span data-ui>Catalogue</span> ↗</a>
+        </div>
+        <p id="prompt" data-ui>Select a part in the list or the view to inspect it.</p>
+        <div id="exports" hidden>
+          <div class="row">
+            <span data-ui>Save part</span>
+            <button type="button" id="part-glb" title="Download this part as GLB">↓ GLB</button>
+            <button type="button" id="part-json" title="Download this part as JSON">↓ JSON</button>
+          </div>
+        </div>
+        <div id="pair" hidden>
+          <p data-ui>Add the matching JSON to save individual parts.</p>
+          <button type="button" id="attach" data-ui>Add JSON</button>
+        </div>
+        <table id="bounds">
+          <thead><tr>
+            <th title="glTF coordinates in metres, Y up">glTF · m</th>
+            <th data-ui>Min</th><th data-ui>Max</th><th data-ui>Size</th>
+          </tr></thead>
+          <tbody id="axes"></tbody>
+        </table>
+        <dl id="facts"></dl>
+      </section>
+    </aside>
+  </main>
+</div>
+<script src="inspect-render.js"></script>
+<script src="inspect-extract.js"></script>
+<!-- PCF_LIBRARY -->
+<script src="inspect-ui.js"></script>
+</body>
+</html>
