@@ -83,17 +83,28 @@ def _local(node, path):
         raise AuditError(f"{path}.rotation must be a unit quaternion in xyzw order")
     x, y, z, w = (v / length for v in q)
     return (
-        sx * (1 - 2 * (y*y + z*z)), sx * 2 * (x*y + w*z), sx * 2 * (x*z - w*y), 0,
-        sy * 2 * (x*y - w*z), sy * (1 - 2 * (x*x + z*z)), sy * 2 * (y*z + w*x), 0,
-        sz * 2 * (x*z + w*y), sz * 2 * (y*z - w*x), sz * (1 - 2 * (x*x + y*y)), 0,
-        tx, ty, tz, 1,
+        sx * (1 - 2 * (y * y + z * z)),
+        sx * 2 * (x * y + w * z),
+        sx * 2 * (x * z - w * y),
+        0,
+        sy * 2 * (x * y - w * z),
+        sy * (1 - 2 * (x * x + z * z)),
+        sy * 2 * (y * z + w * x),
+        0,
+        sz * 2 * (x * z + w * y),
+        sz * 2 * (y * z - w * x),
+        sz * (1 - 2 * (x * x + y * y)),
+        0,
+        tx,
+        ty,
+        tz,
+        1,
     )
 
 
 def _multiply(a, b):
     return tuple(
-        sum(a[r + 4*k] * b[c + k] for k in range(4))
-        for c in range(0, 16, 4) for r in range(4)
+        sum(a[r + 4 * k] * b[c + k] for k in range(4)) for c in range(0, 16, 4) for r in range(4)
     )
 
 
@@ -123,7 +134,7 @@ def _union(a, b):
 def _transform_bounds(m, box, path):
     # Rotating just the minimum and maximum misses extrema on other corners.
     corners = [
-        tuple(m[i]*x + m[i+4]*y + m[i+8]*z + m[i+12] for i in range(3))
+        tuple(m[i] * x + m[i + 4] * y + m[i + 8] * z + m[i + 12] for i in range(3))
         for x, y, z in product(*zip(*box))
     ]
     if not all(math.isfinite(v) for corner in corners for v in corner):
@@ -259,7 +270,7 @@ def _accessor(doc, index, path, *, position=True):
         raise AuditError(f"{path} invalid alignment or stride")
     if not position and "byteStride" in view:
         raise AuditError(f"{path} indices cannot be interleaved")
-    if start + length > size or offset + (count-1)*stride + width > length:
+    if start + length > size or offset + (count - 1) * stride + width > length:
         raise AuditError(f"{path} exceeds the declared buffer or bufferView")
     return acc
 
@@ -324,8 +335,10 @@ def audit(doc: dict, manifest: dict, *, installed: dict | None = None) -> dict:
     """Compare two decoded documents. Use audit_files to check the container too."""
     parts, order = _manifest(manifest)
     nodes, parents = _nodes(doc)
-    for side, missing in (("GLB", parts.keys() - nodes.keys()),
-                          ("manifest", nodes.keys() - parts.keys())):
+    for side, missing in (
+        ("GLB", parts.keys() - nodes.keys()),
+        ("manifest", nodes.keys() - parts.keys()),
+    ):
         if missing:
             raise AuditError(f"{side} missing {len(missing)} ID(s), including {min(missing)!r}")
 
@@ -400,8 +413,12 @@ def audit(doc: dict, manifest: dict, *, installed: dict | None = None) -> dict:
     }
 
 
-def audit_files(glb_path: str | PathLike, manifest_path: str | PathLike,
-                *, installed_path: str | PathLike | None = None) -> dict:
+def audit_files(
+    glb_path: str | PathLike,
+    manifest_path: str | PathLike,
+    *,
+    installed_path: str | PathLike | None = None,
+) -> dict:
     """Return the report or raise AuditError for bad inputs and OSError for I/O."""
     return audit(
         read_glb(glb_path),
@@ -414,8 +431,11 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("glb", help="binary glTF 2.0 file")
     parser.add_argument("manifest", help="version 1 assembly manifest")
-    parser.add_argument("--installed", metavar="FULL_MANIFEST",
-                        help="compare every mounting frame to the full installed assembly")
+    parser.add_argument(
+        "--installed",
+        metavar="FULL_MANIFEST",
+        help="compare every mounting frame to the full installed assembly",
+    )
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
     args = parser.parse_args(argv)
     try:
@@ -428,8 +448,10 @@ def main(argv=None) -> int:
         print(json.dumps(report, sort_keys=True, allow_nan=False))
     else:
         size = " x ".join(f"{v:.6g}" for v in report["dimensions"])
-        print(f"PASS  {report['node_count']} nodes, {report['part_count']} parts, "
-              f"{report['mesh_count']} meshes, {report['material_count']} materials")
+        print(
+            f"PASS  {report['node_count']} nodes, {report['part_count']} parts, "
+            f"{report['mesh_count']} meshes, {report['material_count']} materials"
+        )
         print(f"World AABB size (X, Y, Z)  {size} m  [glTF, Y up]")
         print(f"Manifest bounds checked on {report['bounds_checked']} nodes")
         if args.installed is not None:

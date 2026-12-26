@@ -7,7 +7,7 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
 
-from .assembly import flatten, index_parts
+from .assembly import flatten, index_parts, matrix
 
 # Blender +Z up -> glTF +Y up. Positive X is unchanged.
 BASIS = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
@@ -43,6 +43,24 @@ def descendants(parts, roots):
     return result
 
 
+def installed_transforms(parts):
+    """Recover original mounting frames even if the active view is exploded."""
+    frames = {}
+    for uid in parts:
+        path = []
+        node = uid
+        while node and node not in frames:
+            if node not in parts or node in path:
+                raise ValueError(f"{uid}: missing or cyclic saved parent {node}")
+            path.append(node)
+            node = parts[node]["pcf_parent"]
+        parent = frames[node] if node else Matrix.Identity(4)
+        for name in reversed(path):
+            parent = parent @ matrix(list(parts[name]["pcf_mount"]))
+            frames[name] = parent
+    return frames
+
+
 def make_manifest(selected, installation):
     rows = []
     for uid, obj in sorted(selected.items()):
@@ -71,6 +89,18 @@ def make_manifest(selected, installation):
             row["independent"] = bool(obj.get("pcf_unique", False))
         if "pcf_axis" in obj:
             row["axis"] = list(BASIS.to_3x3() @ Vector(obj["pcf_axis"]))
+        if "pcf_support_group" in obj:
+            row["support_group"] = obj["pcf_support_group"]
+        if "pcf_contacts" in obj:
+            points = list(obj["pcf_contacts"])
+            if len(points) % 3:
+                raise ValueError(f"{uid}: expected triplets of contact coordinates")
+            row["contact_points"] = [
+                list(BASIS @ (obj.matrix_world @ Vector(points[i : i + 3])))
+                for i in range(0, len(points), 3)
+            ]
+        if "pcf_weight" in obj:
+            row["weight"] = float(obj["pcf_weight"])
         rows.append(row)
     return {"schema_version": 1, "units": "m", "basis": "glTF", "parts": rows}
 
@@ -96,6 +126,7 @@ def export(path, roots=None, omit_inferred=False, origin=False, parts=None, writ
     view = bpy.context.view_layer
     view.update()
     selected = {i: parts[i] for i in sorted(keep)}
+    mounts = installed_transforms(parts)
     installation = {i: o.matrix_world.copy() for i, o in selected.items()}
     start = installation[roots[0]].inverted() if origin else Matrix.Identity(4)
     changes = []
@@ -123,7 +154,7 @@ def export(path, roots=None, omit_inferred=False, origin=False, parts=None, writ
                     )
                 o.select_set(True)
         view.update()
-        manifest = make_manifest(selected, installation)
+        manifest = make_manifest(selected, mounts)
         if writer == "blender":
             # Linked data is shared. No camera, light, driver, animation or custom script is embedded.
             result = bpy.ops.export_scene.gltf(

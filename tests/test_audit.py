@@ -21,8 +21,14 @@ def translation(x=0, y=0, z=0):
 
 def part(key, parent, local, world, bounds, kind="part"):
     return {
-        "id": key, "parent": parent, "local": local, "world": world, "bounds": bounds,
-        "kind": kind, "evidence": "example", "materials": [] if kind == "group" else ["Brass"],
+        "id": key,
+        "parent": parent,
+        "local": local,
+        "world": world,
+        "bounds": bounds,
+        "kind": kind,
+        "evidence": "example",
+        "materials": [] if kind == "group" else ["Brass"],
     }
 
 
@@ -32,15 +38,23 @@ PAYLOAD = struct.pack("<9f3B", 0, 0, 0, 2, 0, 4, 0, 3, 0, 0, 1, 2)
 
 def fixture():
     doc = {
-        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
         "buffers": [{"byteLength": len(PAYLOAD)}],
         "bufferViews": [
             {"buffer": 0, "byteLength": 36},
             {"buffer": 0, "byteOffset": 36, "byteLength": 3},
         ],
         "accessors": [
-            {"type": "VEC3", "componentType": 5126, "bufferView": 0, "count": 3,
-             "min": [0, 0, 0], "max": [2, 3, 4]},
+            {
+                "type": "VEC3",
+                "componentType": 5126,
+                "bufferView": 0,
+                "count": 3,
+                "min": [0, 0, 0],
+                "max": [2, 3, 4],
+            },
             {"type": "SCALAR", "componentType": 5121, "bufferView": 1, "count": 3},
         ],
         "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}],
@@ -52,11 +66,22 @@ def fixture():
         ],
     }
     manifest = {
-        "schema_version": 1, "units": "m", "basis": "glTF", "parts": [
-            part("root", None, translation(10, 1, -2), translation(10, 1, -2),
-                 [[7, 1, -2], [16, 4, 4]], "group"),
+        "schema_version": 1,
+        "units": "m",
+        "basis": "glTF",
+        "parts": [
+            part(
+                "root",
+                None,
+                translation(10, 1, -2),
+                translation(10, 1, -2),
+                [[7, 1, -2], [16, 4, 4]],
+                "group",
+            ),
             part("A", "root", translation(-3), translation(7, 1, -2), [[7, 1, -2], [9, 4, 2]]),
-            part("B", "root", translation(4, 0, 2), translation(14, 1, 0), [[14, 1, 0], [16, 4, 4]]),
+            part(
+                "B", "root", translation(4, 0, 2), translation(14, 1, 0), [[14, 1, 0], [16, 4, 4]]
+            ),
         ],
     }
     return doc, manifest
@@ -98,14 +123,20 @@ class ContainerTests(unittest.TestCase):
         js = chunk(b"JSON", json.dumps(doc).encode())
         binary = chunk(b"BIN\x00", PAYLOAD)
         cases = [
-            (b"glTF", "truncated GLB header"), (b"oops" + good[4:], "2.0 header"),
-            (b"glTF\x01" + good[5:], "2.0 header"), (good[:-1], "declares"),
-            (good + b"X", "declares"), (glb(), "missing GLB JSON"),
-            (glb(binary, js), "first GLB"), (glb(js, js), "duplicate JSON"),
-            (glb(js, binary, binary), "second GLB"), (glb(js), "BIN length"),
+            (b"glTF", "truncated GLB header"),
+            (b"oops" + good[4:], "2.0 header"),
+            (b"glTF\x01" + good[5:], "2.0 header"),
+            (good[:-1], "declares"),
+            (good + b"X", "declares"),
+            (glb(), "missing GLB JSON"),
+            (glb(binary, js), "first GLB"),
+            (glb(js, js), "duplicate JSON"),
+            (glb(js, binary, binary), "second GLB"),
+            (glb(js), "BIN length"),
             (glb(js, chunk(b"BIN\x00", PAYLOAD + b"xx")), "BIN length"),
             (glb(js, chunk(b"BIN\x00", PAYLOAD[:-4])), "BIN length"),
-            (glb(b"abc"), "chunk header"), (glb(struct.pack("<I4s", 3, b"JSON") + b"abc"), "length"),
+            (glb(b"abc"), "chunk header"),
+            (glb(struct.pack("<I4s", 3, b"JSON") + b"abc"), "length"),
             (glb(struct.pack("<I4s", 16, b"JSON") + b"{}  "), "length"),
         ]
         for data, reason in cases:
@@ -113,8 +144,17 @@ class ContainerTests(unittest.TestCase):
                 _read_glb(io.BytesIO(data))
 
     def test_reject_bad_json_including_unused_fields(self):
-        for raw in (b"\xff", b"[]", b"null", b"{", b'{"a":0,"a":1}', b'{"a":NaN}',
-                    b'{"a":Infinity}', b'{"a":1e309}', b'{"buffers":[{"uri":"test.bin"}]}'):
+        for raw in (
+            b"\xff",
+            b"[]",
+            b"null",
+            b"{",
+            b'{"a":0,"a":1}',
+            b'{"a":NaN}',
+            b'{"a":Infinity}',
+            b'{"a":1e309}',
+            b'{"buffers":[{"uri":"test.bin"}]}',
+        ):
             with self.subTest(raw=raw), self.assertRaises(AuditError):
                 _read_glb(io.BytesIO(glb(chunk(b"JSON", raw))))
 
@@ -196,8 +236,8 @@ class MetadataTests(unittest.TestCase):
         c = math.sqrt(0.5)
         m = [c, c, 0, 0, -c, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
         self.nodes[:] = [{"extras": {"pcf_id": "A"}, "mesh": 0, "matrix": m}]
-        self.rows[:] = [part("A", None, m, m, [[-3*c, 0, 0], [2*c, 5*c, 4]])]
-        self.assertAlmostEqual(self.check()["dimensions"][0], 5*c)
+        self.rows[:] = [part("A", None, m, m, [[-3 * c, 0, 0], [2 * c, 5 * c, 4]])]
+        self.assertAlmostEqual(self.check()["dimensions"][0], 5 * c)
 
     def test_descendants_under_a_mesh_are_counted_once(self):
         self.nodes[0]["children"] = [1]
@@ -220,11 +260,22 @@ class MetadataTests(unittest.TestCase):
 
     def test_deep_graph_avoids_recursion(self):
         depth = 1200
-        self.nodes[:] = [{"extras": {"pcf_id": str(i)}, "children": [i+1]} for i in range(depth)]
-        self.rows[:] = [part(str(i), str(i-1) if i else None, translation(), translation(),
-                             [[0, 0, 0], [2, 3, 4]], "group") for i in range(depth)]
+        self.nodes[:] = [{"extras": {"pcf_id": str(i)}, "children": [i + 1]} for i in range(depth)]
+        self.rows[:] = [
+            part(
+                str(i),
+                str(i - 1) if i else None,
+                translation(),
+                translation(),
+                [[0, 0, 0], [2, 3, 4]],
+                "group",
+            )
+            for i in range(depth)
+        ]
         self.nodes.append({"extras": {"pcf_id": "tip"}, "mesh": 0})
-        self.rows.append(part("tip", str(depth-1), translation(), translation(), [[0, 0, 0], [2, 3, 4]]))
+        self.rows.append(
+            part("tip", str(depth - 1), translation(), translation(), [[0, 0, 0], [2, 3, 4]])
+        )
         self.assertEqual(self.check()["node_count"], depth + 1)
 
     def test_batch_copy_identity(self):
@@ -288,8 +339,14 @@ class MetadataTests(unittest.TestCase):
             audit(self.doc, self.manifest, installed=full)
 
     def test_manifest_contract(self):
-        for prop, invalid in (("schema_version", True), ("schema_version", 2), ("units", "cm"),
-                              ("basis", "Blender"), ("parts", []), ("parts", [None])):
+        for prop, invalid in (
+            ("schema_version", True),
+            ("schema_version", 2),
+            ("units", "cm"),
+            ("basis", "Blender"),
+            ("parts", []),
+            ("parts", [None]),
+        ):
             with self.subTest(prop=prop), self.assertRaises(AuditError):
                 audit(self.doc, {**self.manifest, prop: invalid})
         for prop in ("id", "kind", "local", "world", "parent", "materials", "evidence"):
@@ -297,12 +354,24 @@ class MetadataTests(unittest.TestCase):
             del bad["parts"][1][prop]
             with self.subTest(prop=prop), self.assertRaises(AuditError):
                 audit(self.doc, bad)
-        for prop, invalid in (("id", " "), ("id", "B"), ("id", "absent"), ("evidence", "unknown"),
-                              ("kind", {}), ("parent", "absent"), ("parent", "B"), ("materials", [""]),
-                              ("materials", ["Brass", "Brass"]), ("materials", ["Nickel"]),
-                              ("bounds", [[0, 0, 0], [0, 0, 0]]), ("bounds", [[0, 1, 0], [0, 0, 0]]),
-                              ("world", translation(float("nan"))), ("world", translation(10**400)),
-                              ("local", translation(True)), ("local", translation()[:-1] + [0])):
+        for prop, invalid in (
+            ("id", " "),
+            ("id", "B"),
+            ("id", "absent"),
+            ("evidence", "unknown"),
+            ("kind", {}),
+            ("parent", "absent"),
+            ("parent", "B"),
+            ("materials", [""]),
+            ("materials", ["Brass", "Brass"]),
+            ("materials", ["Nickel"]),
+            ("bounds", [[0, 0, 0], [0, 0, 0]]),
+            ("bounds", [[0, 1, 0], [0, 0, 0]]),
+            ("world", translation(float("nan"))),
+            ("world", translation(10**400)),
+            ("local", translation(True)),
+            ("local", translation()[:-1] + [0]),
+        ):
             bad = deepcopy(self.manifest)
             bad["parts"][1][prop] = invalid
             with self.subTest(prop=prop, invalid=invalid), self.assertRaises(AuditError):
@@ -323,10 +392,18 @@ class MetadataTests(unittest.TestCase):
         self.reject("pcf_id")
 
     def test_node_and_scene_contract(self):
-        for fields in ({"mesh": True}, {"mesh": -1}, {"mesh": 4}, {"mesh": None},
-                       {"children": [False]}, {"children": [-1]}, {"skin": 0},
-                       {"extensions": {"EXT_mesh_gpu_instancing": {}}},
-                       {"translation": [0, 0, 0]}, {"matrix": ["1"]*16}):
+        for fields in (
+            {"mesh": True},
+            {"mesh": -1},
+            {"mesh": 4},
+            {"mesh": None},
+            {"children": [False]},
+            {"children": [-1]},
+            {"skin": 0},
+            {"extensions": {"EXT_mesh_gpu_instancing": {}}},
+            {"translation": [0, 0, 0]},
+            {"matrix": ["1"] * 16},
+        ):
             bad = deepcopy(self.doc)
             bad["nodes"][1].update(fields)
             with self.subTest(fields=fields), self.assertRaises(AuditError):
@@ -355,12 +432,19 @@ class MetadataTests(unittest.TestCase):
 
     def test_invalid_mesh_metadata(self):
         for table, fields in (
-            ("accessors", {"count": 0}), ("accessors", {"count": 4}), ("accessors", {"min": None}),
-            ("accessors", {"type": "VEC2"}), ("accessors", {"max": [-1, 3, 4]}),
-            ("accessors", {"componentType": 5122}), ("accessors", {"bufferView": -1}),
-            ("bufferViews", {"byteOffset": 1}), ("bufferViews", {"byteLength": 50}),
-            ("bufferViews", {"byteStride": 13}), ("bufferViews", {"buffer": False}),
-            ("meshes", {"primitives": []}), ("meshes", {"primitives": [{"attributes": {}}]}),
+            ("accessors", {"count": 0}),
+            ("accessors", {"count": 4}),
+            ("accessors", {"min": None}),
+            ("accessors", {"type": "VEC2"}),
+            ("accessors", {"max": [-1, 3, 4]}),
+            ("accessors", {"componentType": 5122}),
+            ("accessors", {"bufferView": -1}),
+            ("bufferViews", {"byteOffset": 1}),
+            ("bufferViews", {"byteLength": 50}),
+            ("bufferViews", {"byteStride": 13}),
+            ("bufferViews", {"buffer": False}),
+            ("meshes", {"primitives": []}),
+            ("meshes", {"primitives": [{"attributes": {}}]}),
         ):
             bad = deepcopy(self.doc)
             bad[table][0].update(fields)
