@@ -16,12 +16,18 @@ session. The controls act on the open scene when you use them.
    python tools/run_blender.py --threads 1 blender/assembly_cli.py --sample build/cover
    ```
 
-2. Open `build/cover/access-cover.blend` in Blender. Press **Home** in the
-   3D Viewport to frame the assembly.
-3. In the **Scripting** workspace, use **Text → Open** in the
-   [Text Editor](https://docs.blender.org/manual/en/4.5/editors/text_editor.html).
-   Open `blender/pcf_panel.py` from this checkout. Choose **Text → Run Script**
-   or press **Alt P** over the editor. Leave automatic script execution off.
+2. Launch the file with its sidebar from the checkout.
+
+   ```sh
+   python tools/open_blender.py build/cover/access-cover.blend
+   ```
+
+   The launcher passes the reviewed panel to Blender as a separate script.
+   It leaves automatic execution disabled and keeps the Text Editor free of
+   external dependencies. To check registration in the background, append
+   `--check` to the command.
+3. Press **Home** in the 3D Viewport to frame the assembly. Use a new filename
+   when saving edits.
 4. In a 3D Viewport, use **Object Mode**, press **N** to open the sidebar and
    select **PCF → Static Assembly**. Paste `lid.screw.02` into **PCF ID**
    and click **Select & Frame**.
@@ -110,6 +116,11 @@ files. See the [rights notice](../NOTICE.md).
 
 ## Troubleshooting
 
+- When working in a previously opened file, you can load the panel with
+  **Text → Open** and **Alt P** in the Text Editor for inspection. This
+  can leave the script text in a saved file. Use the launcher above to
+  start [component editing](components.md) with a clean project. The
+  component tool checks that no external or executable text blocks remain.
 - If Blender cannot find the helpers, open the actual script from disk.
   Keep `pcf_panel.py` beside the `pcf_blend/` folder. Pasted text may lack a
   usable path. Restart Blender to switch between checkouts.
