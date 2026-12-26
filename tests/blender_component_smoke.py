@@ -49,6 +49,107 @@ def _roughness(obj):
     return obj.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Roughness"]
 
 
+def _partition_checks(folder, full, before, digest):
+    kit = folder / "kit"
+    refused = folder / "refused.blend"
+    for roots, message in [
+        (["port", "../outside"], "Unsafe"),
+        (["port", "a/b"], "Unsafe"),
+        (["port", "CON.part"], "Reserved"),
+        (["port", "Port"], "Duplicate"),
+        (["port", "port"], "Duplicate"),
+        (["port", "unknown"], "Unknown"),
+        (["lid", ID], "assembly root"),
+    ]:
+        _reject(kit, lambda: cli.partition(full, kit, roots), message)
+    assert not (folder / "outside.blend").exists()
+
+    # Child first, mesh parent split from its child, and a group-only region.
+    roots = [ID, "lid", "port", "port.seal", "port.frame"]
+    cli.main(["partition", str(full), str(kit), "--roots", *roots])
+    assert {p.name for p in kit.iterdir()} == {f"{k}.blend" for k in roots}
+    _reject(refused, lambda: cli.partition(full, kit, roots), "new output directory")
+    expected = {
+        "port": ({"port"}, set(), ["lid", "port.frame"]),
+        "port.frame": ({"port.frame"}, {"port"}, ["port.seal"]),
+        "port.seal": ({"port.seal"}, {"port", "port.frame"}, []),
+        "lid": ({k for k in before if k.startswith("lid")} - {ID}, {"port"}, [ID]),
+        ID: ({ID}, {"port", "lid"}, []),
+    }
+    seen = set()
+    for root in roots:
+        group = cli._open(kit / f"{root}.blend", layout=True)
+        scene = bpy.context.scene
+        owned, anchors, cuts = expected[root]
+        assert scene[cli.FORMAT] == cli.PARTITION_VERSION
+        assert scene[cli.SOURCE] == digest and scene[cli.ROOT] == root
+        assert cli._read_cuts(scene, digest, root, owned, anchors) == cuts
+        assert set(group) == owned | anchors and not seen.intersection(owned)
+        seen.update(owned)
+        assert not bpy.data.texts and not bpy.data.libraries
+        assert bpy.context.view_layer.objects.active == group[root] and group[root].select_get()
+        assert set(bpy.data.meshes) == {group[k].data for k in owned if group[k].type == "MESH"}
+        for key, obj in group.items():
+            assert bool(obj.get(cli.ANCHOR)) == (key in anchors)
+            assert obj["pcf_parent"] == before[key][1]
+            assert cli._matches(flatten(obj.matrix_world), before[key][3])
+            if key in anchors:
+                assert obj.type == "EMPTY" and obj.hide_select
+            elif obj.type == "MESH":
+                assert cli._geometry(obj.data) == before[key][4][1]
+                assert cli._materials(obj.data) == before[key][4][2]
+        if root == "lid":
+            assert group[PEER].data.users == 7
+        if root == "port":
+            assert len(bpy.data.meshes) == 0
+            assert any(
+                area.spaces.active.overlay.show_extras
+                and area.spaces.active.region_3d
+                and (
+                    area.spaces.active.region_3d.view_location
+                    - group[root].matrix_world.translation
+                ).length
+                < 1e-4
+                for screen in bpy.data.screens
+                for area in screen.areas
+                if area.type == "VIEW_3D"
+            )
+    assert seen == set(before)
+
+    # The frame is a mesh with a cut child. Only its geometry may return.
+    key = "port.frame"
+    changed = folder / "region-edit.blend"
+    damaged = folder / "damaged.blend"
+    missing = folder / "missing.blend"
+    external = folder / "external.blend"
+    output = folder / "region-return.blend"
+    group = cli._open(kit / "port.frame.blend")
+    group[key].data.vertices[0].co.z += 0.001
+    group[key].data.update()
+    geometry = cli._geometry(group[key].data)
+    cli._save(changed)
+    scene = bpy.context.scene
+    scene[cli.CUTS] = ""
+    cli._save(damaged)
+    # Even a matching metadata digest cannot waive source membership checks.
+    scene[cli.REGION] = cli._region_digest(digest, key, {key}, {"port"}, [])
+    cli._save(missing)
+    note = bpy.data.texts.load(str(ROOT / "blender" / "pcf_panel.py"))
+    note.use_fake_user = True
+    cli._save(external)
+    _reject(refused, lambda: cli.install(full, external, key, refused), "external text")
+    _reject(refused, lambda: cli.install(full, damaged, key, refused), "boundaries")
+    _reject(refused, lambda: cli.install(full, missing, key, refused), "branch membership")
+    _reject(refused, lambda: cli.install(full, changed, "port.seal", refused), "mesh ID")
+    _reject(refused, lambda: cli.install(full, kit / "port.seal.blend", key, refused), "mesh ID")
+    cli.install(full, changed, key, output)
+    after = _snapshot(cli._open(output))
+    assert set(after) == set(before)
+    assert all(after[k] == before[k] for k in before if k != key)
+    assert after[key][:4] == before[key][:4] and after[key][4][1] == geometry
+    assert cli._digest(full) == digest
+
+
 def check(folder):
     full = folder / "full.blend"
     stale = folder / "other.blend"
@@ -189,6 +290,7 @@ def check(folder):
     assert bpy.data.texts["Assembly notes"].as_string() == "A plain workshop note."
     assert cli._digest(full) == digest
     _reject(failed, lambda: cli.install(full, changed, ID, full), "new output")
+    _partition_checks(folder, full, before, digest)
     clean_scene()
 
 
@@ -197,4 +299,4 @@ if __name__ == "__main__":
         raise RuntimeError("Run the component test in a fresh background process")
     with TemporaryDirectory() as tmp:
         check(Path(tmp))
-    print("PCF_COMPONENT_OK: branch sharing, layout, source checks, mesh-only return and reopen")
+    print("PCF_COMPONENT_OK: branch sharing, partition coverage, layout and mesh-only return")

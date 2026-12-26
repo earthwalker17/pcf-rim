@@ -1,6 +1,6 @@
 # Edit a component in a small Blender file
 
-Use Blender 4.5 LTS and the [background launcher](../tools/run_blender.py). Work from a trusted, installed PCF assembly you have permission to edit. Extraction loads the assembly once and creates a standalone `.blend` for each requested ID. Installation transfers one local mesh into a new copy of that exact assembly.
+Use Blender 4.5 LTS and the [background launcher](../tools/run_blender.py). Work from a trusted, installed PCF assembly you have permission to edit. Both extraction and partitioning load the assembly once and create a standalone `.blend` for each requested ID. Installation transfers one local mesh into a new copy of that exact assembly.
 
 Keep the original file unchanged. The component records its SHA-256 digest, root ID and format version. A byte-for-byte copy of the original works. Saving a new revision changes the digest, even if the revision only changes a note. Extract again from that revision before editing. The digest catches mix-ups and stale files. It cannot authenticate an untrusted file.
 
@@ -24,11 +24,47 @@ Mesh ancestors outside the selected branch become empty reference objects. Their
 
 Open the component with **Load UI** enabled to use the saved orthographic view. The tool frames the transformed mesh bounds and selects the branch. Parent anchors do not contribute to the view bounds. **Frame Selected** adjusts the zoom for a different window shape.
 
+## Divide the whole assembly into separate regions
+
+Use `partition` when every part should have exactly one owner. Supply a new directory and include every top-level PCF root. Group and mesh IDs both work. The command processes roots in the order given. Each ID belongs to its nearest listed ancestor, including itself. Ownership follows the installed parent chain and is independent of the order of the arguments.
+
+```sh
+python tools/run_blender.py blender/component_cli.py partition build/cover/access-cover.blend build/kit --roots port lid lid.screw.02
+```
+
+| File in `build/kit` | Owned IDs | Extra empty mounts |
+| --- | --- | --- |
+| `port.blend` | `port`, `port.frame`, `port.seal` | None |
+| `lid.blend` | `lid`, `lid.panel`, seven screws sharing one mesh | `port` |
+| `lid.screw.02.blend` | `lid.screw.02` | `port`, `lid` |
+
+These three regions own all 13 PCF IDs and all 11 mesh objects in the example. For comparison, the two `extract` outputs above both include the second screw. To count owned objects, skip empties tagged `pcf_component_anchor`. The anchors carry only installation data. Appending every object from every file would duplicate mount IDs. Use the full assembly for the combined hierarchy.
+
+The tool uses each ID as a filename. Use distinct ASCII PCF IDs that differ even after case folding. Directory separators, trailing dots and Windows device names are rejected. If the chosen cuts leave a region with only groups, its viewport shows the owned mount origins. A mount-only region has no geometry to install.
+
+Each partition file records the IDs where ownership passes to the next regions in `pcf_component_cuts`. The scene also stores a digest of its owner ID, source digest, members, anchors and cuts. Keep this metadata intact. During installation the tool applies the same cuts to the original assembly and compares the resulting membership, transforms and other meshes. The other region files are unnecessary for this step.
+
+After editing the screw in its own region, return it to a fresh copy of the original assembly.
+
+```sh
+python tools/run_blender.py blender/component_cli.py install build/cover/access-cover.blend build/kit/lid.screw.02.blend --id lid.screw.02 --out build/cover/from-kit.blend
+```
+
 ## Edit one part
 
-1. Open `screw-edit.blend`, select the screw and enter **Edit Mode**. Select a few head vertices and move them a small amount along the local axis. Leave the origin and the object transform in place.
-2. Return to **Object Mode** and save the component. Keep all IDs, parents, mounting frames, anchor objects and material slot names in their original order.
-3. To edit a screw in `lid-edit.blend` instead, first use **Make Single User → Object Data** on that one screw, or use the [sidebar](sidebar.md) to split its mesh. Check that only the chosen screw changes. Use that component as the second input below.
+1. Open `screw-edit.blend` and select the screw. If working in `lid-edit.blend` instead, select just one screw and use **Object → Relations → Make Single User → Object Data** before editing. Check that only the chosen screw changes.
+2. Enter **Edit Mode**. Select a few head vertices and move them a small amount along the local axis. Leave the origin and the object transform in place.
+3. Return to **Object Mode** and save the component. Keep the IDs, parents, mounting frames, anchor objects and material slot order intact. Use the edited component as the second input to `install`.
+
+The [sidebar](sidebar.md) is optional. To use **Split Shared Mesh** in an interactive Blender session, let the launcher load the file and register the trusted script.
+
+```sh
+python tools/open_blender.py build/cover/lid-edit.blend
+```
+
+Opening a script with **Text → Open** can leave an external text data-block in the saved file. The component tool refuses files with those dependencies. Launching the panel as above avoids adding the text block. If you already opened the script in the Text Editor, remove its text data-block before saving the component. Keep automatic script execution disabled.
+
+For the extraction example, install the edited screw from `screw-edit.blend`.
 
 ```sh
 python tools/run_blender.py blender/component_cli.py install build/cover/access-cover.blend build/cover/screw-edit.blend --id lid.screw.02 --out build/cover/working.blend
@@ -52,6 +88,6 @@ The transfer uses the edited mesh’s local vertex coordinates, topology, mesh d
 python tools/run_blender.py --threads 1 tests/blender_component_smoke.py
 ```
 
-The [smoke test](../tests/blender_component_smoke.py) uses only the public cover. It checks a mesh ancestor, an installed rotation, shared and independent mesh edits, first-open framing, material identity, retained source notes, and rejection of mismatched sources, extra geometry edits and displaced mounts. It expects `PCF_COMPONENT_OK` after reopening both working copies.
+The [smoke test](../tests/blender_component_smoke.py) uses only the public cover. It checks branch sharing, first-open framing, a rotated installation, material identity and note retention. It also divides the cover among nested roots, verifies unique ownership, and returns an edit from a mesh with a cut child. Unsafe filenames, changed boundaries, external script links, stale sources, extra geometry edits and displaced mounts must fail. A successful run prints `PCF_COMPONENT_OK`.
 
 The [component command](../blender/component_cli.py) and Blender test use GPL-3.0-or-later. The [rights notice](../NOTICE.md) covers documentation and asset distribution. Extracting a file does not change its distribution rights.

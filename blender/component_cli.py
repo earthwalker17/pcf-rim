@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Extract small installed branches or return one edited mesh to a working copy.
+"""Extract branches, partition an assembly or return one mesh to a working copy.
 
 Run in a fresh Blender background process via tools/run_blender.py.
 See docs/components.md for the file contract and editing workflow.
@@ -23,10 +23,13 @@ from pcf_blend.assembly import ID_RE, flatten, matrix  # noqa: E402
 from pcf_blend.exchange import descendants  # noqa: E402
 
 VERSION = 1
+PARTITION_VERSION = 2
 ANCHOR = "pcf_component_anchor"
 ROOT = "pcf_component_root"
 SOURCE = "pcf_component_sha256"
 FORMAT = "pcf_component_version"
+CUTS = "pcf_component_cuts"
+REGION = "pcf_component_region_sha256"
 
 
 def _digest(path):
@@ -82,20 +85,24 @@ def _matches(a, b):
     return len(a) == len(b) == 16 and all(abs(x - y) <= 0.00002 for x, y in zip(a, b))
 
 
-def _branch(parts, root):
+def _hierarchy(parts):
     """Require the current parent chain to agree with the stored installation."""
-    if root not in parts:
-        raise ValueError(f"Unknown root {root!r}")
+    children = {}
     for uid, obj in parts.items():
-        parent = parts.get(obj.get("pcf_parent"))
+        parent = obj.get("pcf_parent")
         if (
             not isinstance(uid, str)
             or not ID_RE.fullmatch(uid)
-            or (parent is None and obj.get("pcf_parent") != "")
-            or obj.parent != parent
+            or not isinstance(parent, str)
+            or (parent and parent not in parts)
+            or obj.parent != parts.get(parent)
         ):
             raise ValueError(f"Restore the saved hierarchy first: {uid}")
-    branch = descendants(parts, [root])
+        children.setdefault(parent, []).append(uid)
+    return children
+
+
+def _anchors(parts, root, branch):
     anchors = set()
     cursor = parts[root]["pcf_parent"]
     while cursor:
@@ -103,9 +110,93 @@ def _branch(parts, root):
             raise ValueError(f"Cyclic hierarchy at {cursor}")
         anchors.add(cursor)
         cursor = parts[cursor]["pcf_parent"]
+    return anchors
+
+
+def _branch(parts, root, cuts=()):
+    if not isinstance(root, str) or root not in parts:
+        raise ValueError(f"Unknown root {root!r}")
+    _hierarchy(parts)
+    branch = descendants(parts, [root])
+    anchors = _anchors(parts, root, branch)
+    if cuts:
+        if root in cuts or not set(cuts) < branch:
+            raise ValueError("A cut lies outside the original branch")
+        branch -= descendants(parts, cuts)
+        if any(parts[k]["pcf_parent"] not in branch for k in cuts):
+            raise ValueError("Expected immediate region boundaries")
     if not any(parts[k].type == "MESH" for k in branch):
         raise ValueError(f"{root} has no mesh descendants")
     return branch, anchors
+
+
+def _root_names(roots):
+    """PCF IDs become portable file stems only for the partition command."""
+    seen = set()
+    for key in roots:
+        if not isinstance(key, str) or not ID_RE.fullmatch(key) or key.endswith("."):
+            raise ValueError(f"Unsafe partition filename for {key!r}")
+        device = key.partition(".")[0].upper()
+        if device in {"CON", "PRN", "AUX", "NUL"} or (
+            len(device) == 4 and device[:3] in {"COM", "LPT"} and device[3].isdigit()
+        ):
+            raise ValueError(f"Reserved partition filename for {key!r}")
+        if key.casefold() in seen:
+            raise ValueError(f"Duplicate partition filename for {key!r}")
+        seen.add(key.casefold())
+    if not seen:
+        raise ValueError("Provide at least one partition root")
+
+
+def _partition(parts, roots):
+    """Walk from each top-level mount, changing owners at designated roots."""
+    children = _hierarchy(parts)
+    top = children.get("", [])
+    missing = set(top) - set(roots)
+    unknown = set(roots) - parts.keys()
+    if unknown:
+        raise ValueError(f"Unknown partition roots: {sorted(unknown)}")
+    if missing:
+        raise ValueError(f"Include every assembly root: {sorted(missing)}")
+    regions = {key: set() for key in roots}
+    cuts = {key: [] for key in roots}
+    todo = [(key, None) for key in top]
+    while todo:
+        key, owner = todo.pop()
+        if key in regions:
+            if owner is not None:
+                cuts[owner].append(key)
+            owner = key
+        regions[owner].add(key)
+        todo.extend((child, owner) for child in children.get(key, ()))
+    if sum(map(len, regions.values())) != len(parts):
+        raise ValueError("Cyclic or disconnected assembly hierarchy")
+    return [(regions[key], _anchors(parts, key, regions[key]), sorted(cuts[key])) for key in roots]
+
+
+def _region_digest(digest, root, branch, anchors, cuts):
+    # Separators cannot occur in a PCF ID. This catches accidental edits to
+    # the stored boundary or object IDs, not deliberate forgery.
+    values = [digest, root, ",".join(sorted(branch)), ",".join(sorted(anchors)), ",".join(cuts)]
+    return hashlib.sha256("|".join(values).encode("ascii")).hexdigest()
+
+
+def _read_cuts(scene, digest, root, branch, anchors):
+    if scene[FORMAT] == VERSION:
+        if CUTS in scene or REGION in scene:
+            raise ValueError("Unexpected region metadata in a regular extraction")
+        return []
+    raw = scene.get(CUTS)
+    if not isinstance(raw, str):
+        raise ValueError("Missing partition boundaries")
+    cuts = raw.split(",") if raw else []
+    if (
+        cuts != sorted(set(cuts))
+        or any(not ID_RE.fullmatch(k) or k in branch or k in anchors for k in cuts)
+        or scene.get(REGION) != _region_digest(digest, root, branch, anchors, cuts)
+    ):
+        raise ValueError("Changed partition membership or boundaries")
+    return cuts
 
 
 def _static(block):
@@ -193,13 +284,17 @@ def _props(source, dest, anchor):
             dest[key] = value
 
 
-def _stage(path, parts, root, branch, anchors, digest):
+def _stage(path, parts, root, branch, anchors, digest, cuts=None):
     # A new scene avoids copying collections, text blocks and unrelated objects.
     # Original mesh IDs keep their sharing and exact local material datablocks.
     scene = bpy.data.scenes.new("Component")
     scene.unit_settings.system = "METRIC"
     scene.unit_settings.scale_length = 1
     scene[FORMAT], scene[ROOT], scene[SOURCE] = VERSION, root, digest
+    if cuts is not None:
+        scene[FORMAT] = PARTITION_VERSION
+        scene[CUTS] = ",".join(cuts)
+        scene[REGION] = _region_digest(digest, root, branch, anchors, cuts)
     copies = {}
     try:
         for uid in sorted(branch | anchors):
@@ -225,24 +320,35 @@ def _stage(path, parts, root, branch, anchors, digest):
 
 
 def _frame(parts, root):
-    """Fit the mesh boxes in a three-quarter orthographic view, ignoring anchors."""
+    """Fit owned mesh boxes, or the mount origins of a group-only region."""
     view = bpy.context.view_layer
+    has_mesh = any(obj.type == "MESH" for obj in parts.values())
     rotation = Vector((0.58, -1, 0.32)).to_track_quat("Z", "Y")
     inverse = rotation.inverted().to_matrix().to_4x4()
     low, high = [math.inf] * 3, [-math.inf] * 3
     for obj in parts.values():
         if obj.get(ANCHOR):
+            if not has_mesh:
+                obj.hide_set(True)
             continue
         obj.select_set(True)
-        if obj.type == "MESH":
-            transform = inverse @ obj.matrix_world
-            for corner in obj.bound_box:
-                p = transform @ Vector(corner)
-                for j in range(3):
-                    low[j], high[j] = min(low[j], p[j]), max(high[j], p[j])
+        if has_mesh and obj.type != "MESH":
+            continue
+        transform = inverse @ obj.matrix_world
+        for corner in obj.bound_box if has_mesh else [(0, 0, 0)]:
+            p = transform @ Vector(corner)
+            for j in range(3):
+                low[j], high[j] = min(low[j], p[j]), max(high[j], p[j])
     view.objects.active = parts[root]
     centre = rotation @ ((Vector(low) + Vector(high)) / 2)
     width, height, depth = Vector(high) - Vector(low)
+    if not has_mesh:
+        size = max(0.025, max(width, height, depth) * 0.05)
+        for obj in parts.values():
+            if not obj.get(ANCHOR):
+                obj.empty_display_size = size
+        width += 4 * size
+        height += 4 * size
     found = False
     for screen in bpy.data.screens:
         for area in screen.areas:
@@ -258,7 +364,7 @@ def _frame(parts, root):
             space.shading.type = "SOLID"
             space.shading.color_type = "MATERIAL"
             space.overlay.show_relationship_lines = False
-            space.overlay.show_extras = False
+            space.overlay.show_extras = not has_mesh
             space.overlay.show_floor = False
             space.clip_start = 0.001
             space.clip_end = max(100, 10 * (depth + span))
@@ -272,41 +378,70 @@ def _frame(parts, root):
 
 def extract(source, requests):
     """Load the full file once, then frame each isolated branch separately."""
-    source = _path(source)
     jobs = [(uid, _path(out, output=True)) for uid, out in requests]
     if not jobs or len({path for _, path in jobs}) != len(jobs):
         raise ValueError("Provide distinct outputs for each root")
+    _write_components(_path(source), jobs)
+
+
+def partition(source, output, roots):
+    """Write non-overlapping regions and their positioning anchors in user order."""
+    roots = list(roots)
+    _root_names(roots)
+    folder = Path(output).absolute()
+    if folder.exists() or folder.is_symlink():
+        raise ValueError(f"Choose a new output directory: {folder}")
+    folder = folder.resolve()
+    jobs = [(uid, folder / f"{uid}.blend") for uid in roots]
+    _write_components(_path(source), jobs, folder)
+
+
+def _write_components(source, jobs, folder=None):
     digest = _digest(source)
     parts = _open(source)
     if ROOT in bpy.context.scene:
         raise ValueError("Start extraction from a full assembly")
-    plans = [_branch(parts, uid) for uid, _ in jobs]
-    _check(parts, set().union(*(branch | anchors for branch, anchors in plans)))
+    if folder is None:
+        plans = [(*_branch(parts, uid), None) for uid, _ in jobs]
+    else:
+        plans = _partition(parts, [uid for uid, _ in jobs])
+    _check(
+        parts, {key for branch, anchors, _ in plans for group in (branch, anchors) for key in group}
+    )
     names = {uid: obj.name for uid, obj in parts.items()}
     with TemporaryDirectory() as tmp:
-        folder = Path(tmp)
-        for i, ((uid, _), (branch, anchors)) in enumerate(zip(jobs, plans)):
-            _stage(folder / f"branch-{i}.blend", parts, uid, branch, anchors, digest)
+        staging = Path(tmp)
+        for i, ((uid, _), (branch, anchors, cuts)) in enumerate(zip(jobs, plans)):
+            _stage(staging / f"branch-{i}.blend", parts, uid, branch, anchors, digest, cuts)
         del parts
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        for i, ((uid, _), (branch, anchors)) in enumerate(zip(jobs, plans)):
-            parts = _open(folder / f"branch-{i}.blend")
+        for i, ((uid, _), (branch, anchors, cuts)) in enumerate(zip(jobs, plans)):
+            parts = _open(staging / f"branch-{i}.blend")
             meshes = {o.data for o in parts.values() if o.type == "MESH"}
+            scene = bpy.context.scene
             if (
                 set(parts) != branch | anchors
                 or len(bpy.data.objects) != len(parts)
                 or set(bpy.data.meshes) != meshes
                 or bpy.data.texts
-                or bpy.context.scene.get(SOURCE) != digest
+                or scene.get(SOURCE) != digest
+                or scene.get(ROOT) != uid
+                or scene.get(FORMAT) != (VERSION if cuts is None else PARTITION_VERSION)
+                or _read_cuts(scene, digest, uid, branch, anchors) != (cuts or [])
+                or any(bool(o.get(ANCHOR)) != (k in anchors) for k, o in parts.items())
+                or any(parts[k].type != "EMPTY" for k in anchors)
             ):
                 raise ValueError(f"Unexpected data in branch {uid}")
             for key, obj in parts.items():
                 obj.name = names[key]
             _frame(parts, uid)
-            _save(folder / f"ready-{i}.blend")
+            _save(staging / f"ready-{i}.blend")
+        if folder is not None:
+            folder.mkdir(parents=True, exist_ok=False)
+        action = "PCF_EXTRACT" if folder is None else "PCF_PARTITION"
         for i, (uid, output) in enumerate(jobs):
-            _publish(folder / f"ready-{i}.blend", output)
-            print(f"PCF_EXTRACT {uid} -> {output}")
+            _publish(staging / f"ready-{i}.blend", output)
+            print(f"{action} {uid} -> {output}")
 
 
 def _values(items, key, count=1, code="i"):
@@ -350,10 +485,11 @@ def _records(parts, branch, anchors):
 def _edited(path, uid, digest, staged):
     parts = _open(path)
     scene = bpy.context.scene
-    if scene.get(FORMAT) != VERSION or scene.get(SOURCE) != digest:
+    if scene.get(FORMAT) not in (VERSION, PARTITION_VERSION) or scene.get(SOURCE) != digest:
         raise ValueError("Component was not extracted from this exact source file")
     root = scene.get(ROOT)
     branch, anchors = _branch(parts, root)
+    cuts = _read_cuts(scene, digest, root, branch, anchors)
     if (
         set(parts) != branch | anchors
         or len(bpy.data.objects) != len(parts)
@@ -380,7 +516,7 @@ def _edited(path, uid, digest, staged):
     if any(mesh in users for users in bpy.data.user_map().values()):
         raise ValueError("Edited mesh carries an additional data-block reference")
     bpy.data.libraries.write(str(staged), {mesh}, compress=False)
-    return root, records, indices
+    return root, cuts, records, indices
 
 
 def _compare(uid, original, edited):
@@ -407,9 +543,9 @@ def install(source, edit, uid, output):
     digest = _digest(source)
     with TemporaryDirectory() as tmp:
         staged = Path(tmp) / "geometry.blend"
-        root, edited, indices = _edited(edit, uid, digest, staged)
+        root, cuts, edited, indices = _edited(edit, uid, digest, staged)
         parts = _open(source, layout=True)
-        branch, anchors = _branch(parts, root)
+        branch, anchors = _branch(parts, root, cuts)
         _check(parts, branch | anchors)
         _compare(uid, _records(parts, branch, anchors), edited)
         obj = parts[uid]
@@ -460,6 +596,10 @@ def main(argv):
     get = commands.add_parser("extract", help="Write a new editable file per root")
     get.add_argument("source", type=Path)
     get.add_argument("--root", action="append", nargs=2, metavar=("ID", "OUTPUT"), required=True)
+    split = commands.add_parser("partition", help="Divide all PCF IDs among disjoint regions")
+    split.add_argument("source", type=Path)
+    split.add_argument("output", type=Path, metavar="OUTDIR")
+    split.add_argument("--roots", nargs="+", metavar="ID", required=True)
     put = commands.add_parser("install", help="Return one edited mesh to a new working copy")
     put.add_argument("source", type=Path)
     put.add_argument("edit", type=Path)
@@ -468,6 +608,8 @@ def main(argv):
     args = p.parse_args(argv)
     if args.action == "extract":
         extract(args.source, args.root)
+    elif args.action == "partition":
+        partition(args.source, args.output, args.roots)
     else:
         install(args.source, args.edit, args.id, args.out)
 
