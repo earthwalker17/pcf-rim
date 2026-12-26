@@ -299,6 +299,7 @@ def _check_installation(parts, order, worlds, installed):
     """Restore an isolated subtree at its original mount and check every node."""
     source, source_order = _manifest(installed)
     source_worlds = {}
+    retained = {}
     for key in source_order:
         row = source[key]
         local = _matrix(row.get("local"), f"installed {key}.local")
@@ -306,6 +307,12 @@ def _check_installation(parts, order, worlds, installed):
         parent = source_worlds.get(row["parent"], _IDENTITY)
         _compare(_multiply(parent, local), world, f"installed {key}.world")
         source_worlds[key] = world
+        # Only omitted inferred nodes pass their retained ancestor down.
+        # Other omitted mounts mark the boundary of an independent branch.
+        if key in parts:
+            retained[key] = key
+        elif row["evidence"] == "inferred":
+            retained[key] = retained.get(row["parent"])
 
     mounts = {}
     for key in order:
@@ -315,7 +322,7 @@ def _check_installation(parts, order, worlds, installed):
         original = source[key]["parent"]
         if "installed_parent" not in row or row["installed_parent"] != original:
             raise AuditError(f"{key}.installed_parent should be {original!r}")
-        parent = original if original in parts else None
+        parent = retained.get(original)
         if row["parent"] != parent:
             raise AuditError(f"{key!r} exported subtree should have parent {parent!r}")
         target = source_worlds[key]

@@ -79,6 +79,14 @@ mounts even when you have deliberately changed a part's shape. It does not
 compare geometry between versions. The report's `installation_checked` counts
 verified nodes and is zero when the option is omitted.
 
+When exporting with `--omit-inferred`, keep `installed_parent` set to the original
+direct parent. The exported `parent` points to the nearest retained ancestor
+across omitted `inferred` nodes. For example, filtering an inferred sleeve
+between a cover and a bolt puts the bolt under the cover while its installation
+record still names the sleeve. If the original parent is retained, it remains
+the parent regardless of its evidence label. An omitted non-inferred parent
+starts a separate branch, so the audit never promotes a child across that gap.
+
 ## Export profile
 
 Use a single glTF 2.0 scene with all roots listed and a single embedded geometry

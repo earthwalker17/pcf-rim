@@ -338,6 +338,98 @@ class MetadataTests(unittest.TestCase):
         with self.assertRaisesRegex(AuditError, "installed A.world"):
             audit(self.doc, self.manifest, installed=full)
 
+    def filtered_installation(self, depth=1):
+        """Insert omitted mounts between root and A without moving A in world space."""
+        full = deepcopy(self.manifest)
+        installed = full["parts"]
+        parent = "root"
+        for i in range(depth):
+            key = f"gap.{i}"
+            group = part(key, parent, translation(1), translation(11 + i, 1, -2), None, "group")
+            group.pop("bounds")
+            group["evidence"] = "inferred"
+            installed.append(group)
+            parent = key
+        installed[1].update(parent=parent, local=translation(-3 - depth))
+        for row, original in zip(self.rows, installed):
+            row.update(installed_parent=original["parent"], installed_world=original["world"])
+        return full
+
+    def test_reinstall_omitted_inferred_parent(self):
+        full = self.filtered_installation()
+        self.assertEqual(audit(self.doc, self.manifest, installed=full)["installation_checked"], 3)
+        # The exported hierarchy is flattened, but the installation record is not.
+        self.rows[1]["installed_parent"] = "root"
+        with self.assertRaisesRegex(AuditError, "installed_parent"):
+            audit(self.doc, self.manifest, installed=full)
+
+    def test_reinstall_deep_filtered_chain_at_origin(self):
+        full = self.filtered_installation(1200)
+        full["parts"].reverse()
+        self.nodes[0].pop("translation")
+        self.rows[0]["local"] = translation()
+        for row in self.rows:
+            row["world"] = row["local"]
+            row.pop("bounds")
+        self.assertEqual(audit(self.doc, self.manifest, installed=full)["installation_checked"], 3)
+        # Omitted mounts still have to be internally consistent in the source.
+        full["parts"][0]["local"][12] += 0.1
+        with self.assertRaisesRegex(AuditError, r"installed gap\.1199\.world"):
+            audit(self.doc, self.manifest, installed=full)
+
+    def test_reinstall_independent_branches_without_shared_ancestors(self):
+        full = self.filtered_installation(2)
+        self.doc["scenes"][0]["nodes"] = [0, 1]
+        self.nodes.pop(0)
+        self.rows.pop(0)
+        for node, row in zip(self.nodes, self.rows):
+            node.pop("translation", None)
+            node["matrix"] = translation()
+            row.update(parent=None, local=translation(), world=translation())
+            row.pop("bounds")
+        self.assertEqual(audit(self.doc, self.manifest, installed=full)["installation_checked"], 2)
+
+    def place_a_under_b(self):
+        # Reparent in both files while preserving A's world pose.
+        self.nodes[0]["children"] = [2]
+        self.nodes[2]["children"] = [1]
+        self.nodes[1]["matrix"] = translation(-7, 0, -2)
+        self.rows[1].update(parent="B", local=translation(-7, 0, -2))
+        self.check()
+
+    def test_reinstall_retained_inferred_parent_and_reject_wrong_parent(self):
+        self.rows[0]["evidence"] = "inferred"
+        full = self.filtered_installation(0)
+        self.assertEqual(audit(self.doc, self.manifest, installed=full)["installation_checked"], 3)
+        self.place_a_under_b()
+        with self.assertRaisesRegex(AuditError, "should have parent 'root'"):
+            audit(self.doc, self.manifest, installed=full)
+
+    def test_reinstall_cannot_skip_nearest_retained_ancestor(self):
+        full = self.filtered_installation()
+        # Source hierarchy is root -> B -> gap.0 -> A. Filtering just gap.0
+        # must put A under B even though root is also a retained ancestor.
+        full["parts"][-1].update(parent="B", local=translation(-3, 0, -2))
+        with self.assertRaisesRegex(AuditError, "should have parent 'B'"):
+            audit(self.doc, self.manifest, installed=full)
+        self.place_a_under_b()
+        self.assertEqual(audit(self.doc, self.manifest, installed=full)["installation_checked"], 3)
+
+    def test_filtered_parent_must_be_nearest_and_only_skip_inferred(self):
+        full = self.filtered_installation(2)
+        full["parts"][-2]["evidence"] = "product"
+        with self.assertRaisesRegex(AuditError, "should have parent"):
+            audit(self.doc, self.manifest, installed=full)
+        full["parts"][-2]["evidence"] = "inferred"
+        self.nodes[0]["children"] = [2]
+        self.doc["scenes"][0]["nodes"] = [0, 1]
+        self.nodes[1]["matrix"] = translation(7, 1, -2)
+        self.rows[1].update(parent=None, local=translation(7, 1, -2))
+        self.rows[0].pop("bounds")
+        self.check()
+        with self.assertRaisesRegex(AuditError, "should have parent 'root'"):
+            audit(self.doc, self.manifest, installed=full)
+
     def test_manifest_contract(self):
         for prop, invalid in (
             ("schema_version", True),
