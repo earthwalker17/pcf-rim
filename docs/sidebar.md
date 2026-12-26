@@ -1,0 +1,100 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+# Inspect and edit an assembly in Blender
+
+The optional **PCF** sidebar works with Blender 4.5 and the files in this
+checkout. It needs no installation or external Python packages. Running
+[the script](../blender/pcf_panel.py) registers controls for this Blender
+session. The controls act on the open scene when you use them.
+
+## Try the access cover
+
+1. From the repository root, generate the [example](../examples/access_cover.py)
+   in a fresh folder. The launcher starts a separate background process.
+
+   ```sh
+   python tools/run_blender.py --threads 1 blender/assembly_cli.py --sample build/cover
+   ```
+
+2. Open `build/cover/access-cover.blend` in Blender. Press **Home** in the
+   3D Viewport to frame the assembly.
+3. In the **Scripting** workspace, use **Text → Open** in the
+   [Text Editor](https://docs.blender.org/manual/en/4.5/editors/text_editor.html).
+   Open `blender/pcf_panel.py` from this checkout. Choose **Text → Run Script**
+   or press **Alt P** over the editor. Leave automatic script execution off.
+4. In a 3D Viewport, use **Object Mode**, press **N** to open the sidebar and
+   select **PCF → Static Assembly**. In the Outliner, select `lid.screw.02`.
+   Check that its mount parent is `lid`, its role is `fastener` and it has
+   eight mesh users.
+5. Click **Split Shared Mesh**. The active screw keeps its ID and now has a
+   single mesh user. Enter Edit Mode to modify its vertices, then return to
+   Object Mode. The seven other screws still share their original mesh.
+6. Click **Detach and Offset…**, choose local **Y**, enter **−0.25 m** and
+   confirm. The screw leaves its parent. **Restore Active** puts it back on
+   the lid and retains the mesh edit. Save your work under a new filename.
+
+## What the controls affect
+
+The active object determines the part or branch. Selecting a group in the
+Outliner lets you work on all of its attached parts together. A branch follows
+the **current** parent hierarchy. The panel shows the **saved** mount parent
+even while the object is detached.
+
+| Control | Effect |
+| --- | --- |
+| Hide Inferred / Show Inferred | Change visibility for objects whose evidence is `inferred`. Every part of the example starts with the `example` label. |
+| Isolate Branch | Reveal the active object and its current descendants and hide the remaining PCF objects. |
+| Show All PCF | Reveal PCF objects in the current view layer, including inferred parts. |
+| Split Shared Mesh | Copy the active mesh before editing one of several linked parts. Materials can still be shared. |
+| Detach and Offset… | Preserve the current world orientation, release the parent and move along a local X, Y or Z axis. Attached children follow. Negative values reverse direction. Repeating the action adds another offset. |
+| Restore Active | Restore one object's saved parent and local transform. A displaced parent stays in its current position. |
+| Restore All… | After confirmation, restore the saved mounts of every PCF object in the active scene, including hidden parts. |
+| Export Branch at Origin… | Open a file chooser for a GLB and its matching JSON manifest. |
+
+Visibility controls use Blender's [per-view-layer hide state](https://docs.blender.org/api/current/bpy.types.Object.html?highlight=hide_get).
+They leave other objects, collection restrictions and render settings alone.
+**Show Inferred** can reveal parts outside an isolated branch. Use **Ctrl Z**
+to undo a visibility or assembly edit. Undo does not remove exported files.
+
+## Export and check a branch
+
+Select the `lid` group, then click **Export Branch at Origin…**. Choose a
+new path such as `build/cover/lid-review.glb`. The sidebar checks for both
+`lid-review.glb` and `lid-review.json` before exporting. Choose a different
+name if either already exists. For the complete lid, restore any separately
+detached screws first.
+
+The GLB places the active mounting frame at the origin. The JSON records the
+original installed parent and world transform in glTF coordinates. A detached
+lid retains its installation record. Ensure all parts you want to export are
+visible and selectable. To exclude inferred parts, check **Omit Inferred** in
+the file browser. The branch root must remain in the export.
+
+Use the [audit](validation.md) to verify the branch against the installed
+example. From the repository root in PowerShell, run the following commands.
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m pcf.audit build/cover/lid-review.glb build/cover/lid-review.json --installed build/cover/installed.json
+```
+
+The complete lid has ten nodes, including the group, the panel and eight
+screws. This check compares mounting frames even when a screw's geometry
+has changed. Review GLB custom properties and manifest fields before sharing
+files. See the [rights notice](../NOTICE.md).
+
+## Troubleshooting
+
+- If Blender cannot find the helpers, open the actual script from disk.
+  Keep `pcf_panel.py` beside the `pcf_blend/` folder. Pasted text may lack a
+  usable path. Restart Blender to switch between checkouts.
+- Work on local, unconstrained PCF objects in the source `.blend` file.
+  A manually duplicated object can have the same `pcf_id` as its original.
+  Resolve duplicate IDs before using the tools.
+- For an automated check in a separate process, run
+  `python tools/run_blender.py --threads 1 tests/blender_panel_smoke.py`.
+  It builds the cover in temporary storage, edits and reassembles it, audits
+  the exported branch and reopens the saved Blender file.
+- To check the interactive steps, cancel a detach dialog, undo a confirmed
+  offset and cancel the export chooser. The first two checks should leave
+  the screw seated and the last should create no files.
