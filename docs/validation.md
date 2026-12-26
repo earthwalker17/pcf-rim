@@ -32,6 +32,13 @@ The CLI writes the first error to standard error. With `--json`, reports and
 file or validation errors are JSON objects. Argument errors use Python's
 standard usage message.
 
+## Check material assignments
+
+The Blender exporter records each distinct material assigned to a face.
+Spare slots left after trimming a panel stay in the editable scene and are
+omitted from the manifest. A face with an empty slot, or a mesh with no
+faces, stops the export. Re-export both files after changing face assignments.
+
 ## Prepare matching inputs
 
 Build the [manifest](../schemas/assembly.schema.json) from the source assembly

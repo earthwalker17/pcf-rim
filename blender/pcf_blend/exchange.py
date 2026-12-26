@@ -2,6 +2,7 @@
 """Export a static branch, keeping installation transforms in a sidecar."""
 
 import json
+from array import array
 from pathlib import Path
 
 import bpy
@@ -61,6 +62,22 @@ def installed_transforms(parts):
     return frames
 
 
+def used_materials(obj):
+    """Match glTF primitives even if a trim left unused slots on the mesh."""
+    faces = obj.data.polygons
+    indices = array("i", [0]) * len(faces)
+    faces.foreach_get("material_index", indices)
+    slots = obj.material_slots
+    names = {}
+    for index in sorted(set(indices)):
+        if index >= len(slots) or slots[index].material is None:
+            raise ValueError(f"{obj.name}: faces reference an empty material slot {index}")
+        names[slots[index].material.name] = None
+    if not names:
+        raise ValueError(f"{obj.name}: cannot export a mesh without faces")
+    return list(names)
+
+
 def make_manifest(selected, installation):
     rows = []
     for uid, obj in sorted(selected.items()):
@@ -74,7 +91,7 @@ def make_manifest(selected, installation):
             "kind": "part" if mesh else "group",
             "world": gltf_matrix(obj.matrix_world),
             "local": gltf_matrix(obj.matrix_local),
-            "materials": [slot.material.name for slot in obj.material_slots] if mesh else [],
+            "materials": used_materials(obj) if mesh else [],
             "evidence": obj["pcf_evidence"],
             "module": obj["pcf_module"],
             "role": obj["pcf_role"],

@@ -63,7 +63,19 @@ def check(panel, folder):
     other.hide_set(False)
     screw["pcf_evidence"] = "example"
 
-    export(folder / "installed.glb")
+    # A boolean or face deletion may leave an unreferenced material slot.
+    # External readers only see the materials that actually have primitives.
+    plate = parts["lid.panel"]
+    stale = bpy.data.materials.new("Removed finish")
+    plate.data.materials.append(stale)
+    manifest = export(folder / "installed.glb")
+    row = next(item for item in manifest["parts"] if item["id"] == "lid.panel")
+    assert stale.name not in row["materials"] and set(row["materials"]) == {
+        "Enamel",
+        "Marking",
+        "Steel",
+    }
+    assert plate.data.materials[-1] == stale
     installed = folder / "installed.json"
     assert audit_files(folder / "installed.glb", installed)["node_count"] == len(parts)
 
