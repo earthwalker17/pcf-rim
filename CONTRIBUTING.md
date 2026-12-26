@@ -22,4 +22,6 @@ python -m pcf.audit build/test-install.glb build/test-install.json
 
 Choose fresh output names for subsequent runs. The Python unit tests use only the standard library. The sidebar and component tests run inside Blender and write temporary scenes. Optional render dependencies are described in [the rendering notes](docs/rendering.md).
 
+For the optional [pixel picker](docs/picking.md), run `node tests/pick.test.cjs` and `node tools/pick.cjs examples/cover.lens.json build/cover/front.json build/cover/installed.glb` with Node.js 22 or newer. The cover should report 11 visible IDs.
+
 Include the installed Blender version and platform when reporting an export or rendering problem. Inspect file names and paths for private data before sharing logs.

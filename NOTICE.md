@@ -6,7 +6,7 @@ PCF Rim is an unofficial, independently made, free, non-commercial fan study. It
 
 | Material | Terms |
 | --- | --- |
-| Original standalone Python, tests, schemas, build tools and project documentation | [MIT](LICENSES/MIT.txt), except as marked |
+| Original standalone Python and Node.js programs, tests, schemas, build tools and project documentation | [MIT](LICENSES/MIT.txt), except as marked |
 | Blender integrations and examples that import or rely on the Blender Python API | [GPL-3.0-or-later](LICENSES/GPL-3.0-or-later.txt), with corresponding source |
 | Original artworks specifically identified as cleared for public release in an asset manifest | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), unless the manifest states otherwise |
 | Film and third-party works, including reference images, logos and underlying designs | No licence granted by this project |

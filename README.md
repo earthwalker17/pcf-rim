@@ -28,6 +28,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Partition the model and rebuild it from the modules | [Self-contained GLB kit](docs/kit.md) |
 | Edit one mesh on a low-memory workstation | [Lightweight native components](docs/components.md) |
 | Search parts, mounting frames and evidence offline | [Parts catalogue](docs/catalog.md) |
+| Identify a visible part at a pixel in a still | [Static view picker](docs/picking.md) |
 | Validate the hierarchy and installation transforms | [Exchange profile](docs/validation.md) |
 | Check ground contacts and approximate balance | [Support polygon](docs/support.md) |
 | Control memory during offline still production | [Rendering](docs/rendering.md) |
@@ -36,7 +37,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 ## Project map
 
 - `src/pcf/` contains the independent Python reader and checks.
-- `tools/` contains the headless launcher, catalogue generator, validator wrapper and optional image development step.
+- `tools/` contains the headless launcher, catalogue generator, static view picker, validator wrapper and optional image development step.
 - `schemas/` defines the exchange manifest.
 - `blender/` contains the Blender-side assembly and export tools.
 - `examples/` contains the redistributable mechanical example.
@@ -47,4 +48,4 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 
 Use the [test commands](CONTRIBUTING.md#check-a-change) before changing the exchange format. [Project status](docs/status.md) lists the checked use cases and measurement limits.
 
-The standalone Python toolkit uses MIT. Blender integrations use GPL-3.0-or-later. The listed artwork uses CC BY-NC 4.0. See the [rights notice](NOTICE.md) for coverage and exclusions.
+The standalone Python and Node.js tools use MIT. Blender integrations use GPL-3.0-or-later. The listed artwork uses CC BY-NC 4.0. See the [rights notice](NOTICE.md) for coverage and exclusions.
