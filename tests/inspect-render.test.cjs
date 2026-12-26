@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: MIT
+"use strict";
+
+// Run with node tests/inspect-render.test.cjs. The two triangles are generated
+// here. The WebGL call recorder checks resource lifetime and shader inputs,
+// leaving actual shader compilation and image review to a WebGL2 browser.
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const renderer = require("../tools/inspect-render.js");
+
+const panel = (id, props = {}) => ({
+  name:"Repeated display name", mesh:0, ...props,
+  extras:{pcf_id:id, pcf_role:"panel", pcf_evidence:"example", pcf_source:"Fixture"},
+});
+const root = children => ({extras:{pcf_id:"mount"}, children});
+const plates = () => [
+  root([1,2]), panel("far", {translation:[0,0,-1]}), panel("near", {translation:[0,0,1]}),
+];
+
+function sample(nodes = plates(), alter = () => {}, size = 2) {
+  const doc = {
+    asset:{version:"2.0"}, scene:0, scenes:[{nodes:[0]}], nodes, buffers:[],
+    bufferViews:[], accessors:[], materials:[
+      {name:"Base", pbrMetallicRoughness:{baseColorFactor:[.2,.4,.6,1], metallicFactor:.67, roughnessFactor:.37}},
+      {name:"Insert", emissiveFactor:[.125,.25,.5],
+        extensions:{KHR_materials_emissive_strength:{emissiveStrength:2}}},
+    ],
+    meshes:[{primitives:[
+      {attributes:{POSITION:0, NORMAL:1}, indices:2, material:0},
+      {attributes:{POSITION:3}, material:1},
+    ]}],
+  };
+  // Two opposite windings. Attributes and indices start inside padded views.
+  const data = Buffer.alloc(144);
+  const points = [[-1,-1,0], [1,-1,0], [1,1,0], [-1,-1,0], [-1,1,0], [1,1,0]];
+  points.forEach((p,i) => {
+    const off = i < 3 ? 8+i*24 : 104+(i-3)*12;
+    p.forEach((v,j) => data.writeFloatLE(v, off+j*4));
+    if (i < 3) data.writeFloatLE(1, off+20);
+  });
+  for (let i = 0; i < 3; i++) data.writeUIntLE(i, 84+size*(i+1), size);
+  doc.buffers.push({byteLength:data.length});
+  doc.bufferViews.push(
+    {buffer:0,byteOffset:4,byteLength:76,byteStride:24},
+    {buffer:0,byteOffset:84,byteLength:16},
+    {buffer:0,byteOffset:104,byteLength:36},
+  );
+  const xyz = {count:3,type:"VEC3",componentType:5126};
+  doc.accessors.push(
+    {...xyz,bufferView:0,byteOffset:4}, {...xyz,bufferView:0,byteOffset:16},
+    {count:3,type:"SCALAR",componentType:{1:5121,2:5123,4:5125}[size],bufferView:1,byteOffset:size},
+    {...xyz,bufferView:2},
+  );
+  alter(doc, data);
+  const json = Buffer.from(JSON.stringify(doc));
+  const start = 20 + Math.ceil(json.length/4)*4;
+  const glb = Buffer.alloc(start+8+data.length, 32);
+  glb.write("glTF");
+  glb.writeUInt32LE(2,4);
+  glb.writeUInt32LE(glb.length,8);
+  glb.writeUInt32LE(start-20,12);
+  glb.write("JSON",16);
+  json.copy(glb,20);
+  glb.writeUInt32LE(data.length,start);
+  glb.write("BIN\0",start+4);
+  data.copy(glb,start+8);
+  return glb;
+}
+
+function close(actual, expected) {
+  assert.equal(actual.length, expected.length);
+  actual.forEach((v,i) => assert.ok(Math.abs(v-expected[i]) < 1e-6, [actual, expected].join(" != ")));
+}
+
+const canvas = () => ({clientWidth:400, clientHeight:200, getContext:() => null});
+const s = Math.SQRT1_2;
+const transformed = () => [
+  {...root([1,2]),translation:[2,-3,4],rotation:[0,0,s,s],scale:[-2,3,.5]},
+  panel("unit", {translation:[1,2,6]}),
+  panel("copy", {matrix:[1,0,0,0,.5,1,0,0,0,0,2,0,-2,0,4,1]}),
+];
+
+test("classic browser script and CommonJS expose the same API without a DOM", () => {
+  assert.equal(globalThis.PCFRenderer, renderer);
+  const sandbox = {};
+  vm.runInNewContext(fs.readFileSync(require.resolve("../tools/inspect-render.js"), "utf8"), sandbox);
+  assert.equal(typeof sandbox.PCFRenderer.create, "function");
+  assert.equal(sandbox.PCFRenderer.create(null).available, false);
+});
+
+test("matrix and TRS ancestors, shared meshes, duplicate names and distinct stable IDs", () => {
+  const view = renderer.create(canvas());
+  assert.equal(view.available, false);
+  for (const width of [1,2,4]) {
+    const bytes = sample(transformed(), () => {}, width);
+    const odd = Buffer.concat([Buffer.alloc(3),bytes]).subarray(3);
+    const rows = view.load(width === 2 ? bytes.buffer : odd);
+    assert.equal(rows.length, 2);
+    assert.deepEqual(rows.map(r => [r.id,r.parent,r.role,r.evidence,r.source,r.triangles]), [
+      ["unit","mount","panel","example","Fixture",2],
+      ["copy","mount","panel","example","Fixture",2],
+    ]);
+    assert.deepEqual(rows[0].materials, ["Base","Insert"]);
+    close(rows[0].bounds.flat(), [-7,-7,7,-1,-3,7]);
+    close(rows[1].bounds.flat(), [-1,-2,6,5,4,6]);
+    view.show({selected:"unit", only:true});
+    view.direction("front");
+    assert.equal(view.pick(200,100), "unit");
+  }
+  const [sole] = view.load(sample([panel("solo")]));
+  assert.equal(sole.parent, null);
+  view.dispose();
+});
+
+test("front, back, module left, module right and top choose the closest face", () => {
+  const view = renderer.create(canvas());
+  for (const [axis, rotation, positive, negative] of [
+    [[0,0,1],[0,0,0,1],"front","back"],
+    [[1,0,0],[0,s,0,s],"left","right"],
+    [[0,1,0],[-s,0,0,s],"top",null],
+  ]) {
+    view.load(sample([root([1,2]),
+      panel("minus", {translation:axis.map(x => -x),rotation,scale:[1,1,.03]}),
+      panel("plus", {translation:axis,rotation,scale:[1,1,20]})]));
+    view.direction(positive);
+    assert.equal(view.pick(165,65), "plus");
+    assert.equal(view.pick(235,135), "plus");
+    if (negative) {
+      view.direction(negative);
+      assert.equal(view.pick(200,100), "minus");
+    }
+    view.show({hidden:["minus","plus"]});
+    view.fit();
+    assert.equal(view.pick(200,100), null);
+  }
+  view.dispose();
+});
+
+test("CPU picks use CSS coordinates and visible triangles, including unindexed back faces", () => {
+  const c = canvas(), view = renderer.create(c);
+  view.load(sample());
+  view.direction("front");
+  assert.equal(view.pick(110,100), null);
+  assert.equal(view.pick(170,70), "near");
+  assert.equal(view.pick(215,145), "near");
+  view.show({hidden:["near"]});
+  assert.equal(view.pick(200,100), "far");
+  view.show({selected:"near", only:true});
+  assert.equal(view.pick(200,100), null);
+  view.show({hidden:[], finish:"evidence", mark:false});
+  assert.equal(view.pick(200,100), "near");
+  view.pan(150,-30);
+  assert.equal(view.pick(200,100), null);
+  assert.equal(view.pick(350,70), "near");
+  view.fit();
+  view.zoom(2);
+  assert.equal(view.pick(110,100), "near");
+  view.direction("front");
+  view.orbit(200,0);
+  assert.equal(view.pick(200,100), "near");
+  view.show({only:false});
+  assert.equal(view.pick(200,100), "far");
+  c.clientWidth = 700;
+  c.clientHeight = 360;
+  view.resize();
+  assert.equal(view.pick(350,180), "far");
+  assert.equal(view.pick(-1,100), null);
+  view.dispose();
+  view.dispose();
+  assert.throws(() => view.fit(), /disposed/);
+});
+
+test("a gap inside a box stays unpickable and invalid files preserve the old selection", () => {
+  const view = renderer.create(canvas());
+  view.load(sample([panel("solo")], d => d.meshes[0].primitives.pop()));
+  view.direction("front");
+  assert.equal(view.pick(155,65), null);
+  assert.equal(view.pick(245,135), "solo");
+  for (const damage of [
+    d => { d.nodes[1].extras.pcf_id = "near"; },
+    d => { delete d.nodes[2].extras.pcf_id; },
+    d => { d.nodes[2].children = [0]; },
+    d => { d.nodes[0].children = [1]; },
+    d => { d.nodes[2].scale = [0,1,1]; },
+    d => { d.nodes[2].matrix = new Array(16).fill(0); },
+    d => { d.nodes[2].rotation = [1,1,1,1]; },
+    d => { d.accessors[0].count = 999; },
+    d => { d.accessors[2].count = 2; },
+    d => { d.buffers[0].uri = "external.bin"; },
+    d => { d.animations = [{}]; },
+    d => { d.meshes[0].primitives[0].mode = 1; },
+    (_,data) => data.writeUInt16LE(3,86),
+    (_,data) => data.writeFloatLE(Infinity,8),
+  ]) assert.throws(() => view.load(sample(plates(), damage)));
+  assert.throws(() => view.load(sample().subarray(2)), /header/);
+  assert.throws(() => view.direction("unknown"), /direction/);
+  assert.throws(() => view.zoom(0), /zoom/);
+  assert.equal(view.pick(245,135), "solo");
+  view.dispose();
+});
+
+function recordingContext() {
+  const calls = [], live = new Set();
+  const methods = {
+    getParameter:() => 4096,
+    getShaderParameter:() => true,
+    getProgramParameter:() => true,
+    checkFramebufferStatus:() => "FRAMEBUFFER_COMPLETE",
+    getUniformLocation:(_, name) => name,
+  };
+  const gl = new Proxy(methods, {get(target, name) {
+    if (name in target) return target[name];
+    if (/^[A-Z_0-9]+$/.test(name)) return name;
+    return (...args) => {
+      calls.push([name, ...args]);
+      if (name.startsWith("create")) {
+        const value = {kind:name.slice(6)};
+        live.add(value);
+        return value;
+      }
+      if (name.startsWith("delete")) assert.ok(live.delete(args[0]), name);
+    };
+  }});
+  const find = (name, field) => calls.filter(c => c[0] === name && (!field || c[1] === field));
+  return {gl, calls, find, live};
+}
+
+test("WebGL uses shared buffers, inverse-transpose normals, material factors and two-sided draws", () => {
+  const {gl, calls, live, find} = recordingContext();
+  const c = canvas();
+  c.getContext = name => name === "webgl2" ? gl : null;
+  const view = renderer.create(c);
+  assert.equal(view.available, true);
+  view.load(sample(transformed()));
+  assert.equal(find("bufferData").length, 2);
+  assert.deepEqual(find("vertexAttribPointer").map(call => call.at(-1)), [0,36,72]);
+  const coordinates = find("bufferData","ARRAY_BUFFER")[0][2];
+  close(new Float32Array(coordinates.buffer).slice(0,6), [-1,-1,0,1,-1,0]);
+  assert.equal(find("createVertexArray").length, 2);
+  assert.equal(find("drawElements").length, 4);
+  assert.equal(find("drawArrays").length, 4);
+  assert.equal(find("clearColor")[0][4], 0);
+  const matrices = find("uniformMatrix3fv","uNormal");
+  close(matrices[0][3], [0,-.5,0,-1/3,0,0,0,0,2]);
+  close(matrices[1][3], [1/6,-.5,0,-1/3,0,0,0,0,1]);
+  close(find("uniform3fv","uBase")[0][2], [.2,.4,.6]);
+  close(find("uniform3fv","uEmission")[1][2], [.25,.5,1]);
+  close(find("uniform3f","uSurface")[0].slice(2), [.67,.37,0]);
+  assert.equal(find("uniform1i","uMaterial").at(-1)[2],1);
+  assert.ok(find("uniform3f","uOcclusion").at(-1)[4] > 0);
+  calls.length = 0;
+  view.show({only:true,selected:"copy",finish:"clay",mark:true});
+  assert.equal(find("drawElements").length, 2);
+  assert.equal(find("bufferData").length, 0);
+  assert.equal(find("uniform3f","uSurface")[0][4], 1);
+  assert.equal(find("uniform1i","uMaterial").at(-1)[2],0);
+  const gold = find("uniform3fv","uBase").at(-1)[2];
+  assert.ok(gold[0] > gold[1] && gold[1] > gold[2]);
+  view.show({mark:false});
+  assert.equal(find("drawElements").length, 3, "an unchanged view reuses the depth pass");
+  const clay = find("uniform3fv","uBase").at(-1)[2];
+  assert.notDeepEqual(gold,clay);
+  view.show({finish:"evidence"});
+  assert.notDeepEqual(find("uniform3fv","uBase").at(-1)[2],clay);
+  assert.equal(find("bufferData").length, 0);
+  view.load(sample());
+  assert.equal(find("deleteBuffer").length, 2);
+  assert.equal(find("deleteVertexArray").length, 2);
+  view.dispose();
+  assert.equal(live.size, 0);
+  assert.equal(view.available, false);
+});
+
+test("DPR, context loss and restoration keep the same pick and remove event handlers", () => {
+  const saved = globalThis.devicePixelRatio;
+  globalThis.devicePixelRatio = 2;
+  try {
+    const events = new Map(), c = canvas();
+    let context = recordingContext();
+    c.getContext = () => context.gl;
+    c.addEventListener = (name, fn) => events.set(name,fn);
+    c.removeEventListener = name => events.delete(name);
+    const view = renderer.create(c);
+    assert.deepEqual([c.width,c.height],[800,400]);
+    view.load(sample());
+    view.direction("front");
+    view.show({hidden:["near"]});
+    assert.equal(view.pick(200,100),"far");
+    let prevented = false;
+    events.get("webglcontextlost")({preventDefault() { prevented = true; }});
+    assert.ok(prevented && !view.available);
+    assert.equal(view.pick(200,100),"far");
+    context = recordingContext();
+    events.get("webglcontextrestored")();
+    assert.ok(view.available);
+    assert.equal(context.find("drawElements").length,2);
+    assert.equal(view.pick(200,100),"far");
+    view.dispose();
+    assert.equal(events.size,0);
+    assert.equal(context.live.size,0);
+  } finally {
+    if (saved === undefined) delete globalThis.devicePixelRatio;
+    else globalThis.devicePixelRatio = saved;
+  }
+});
+
+test("packed indices retain byte offsets and copies do not allocate additional GPU geometry", () => {
+  const {gl, find, live} = recordingContext();
+  const view = renderer.create({...canvas(), getContext:() => gl});
+  const copies = Array.from({length:128}, (_, i) => panel("unit." + i, {translation:[0,0,i]}));
+  const rows = view.load(sample([root(copies.map((_, i) => i+1)), ...copies], d => {
+    d.accessors.push({...d.accessors[2]});
+    d.meshes[0].primitives[1].indices = 4;
+  },1));
+  assert.equal(rows.length, copies.length);
+  assert.equal(find("bufferData").length,2);
+  assert.equal(find("createVertexArray").length,2);
+  assert.deepEqual(find("drawElements").slice(0,4).map(c => c.at(-1)), [0,4,0,4]);
+  view.direction("front");
+  assert.equal(view.pick(200,100), "unit.127");
+  view.dispose();
+  assert.equal(live.size,0);
+});
