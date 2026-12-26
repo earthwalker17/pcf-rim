@@ -98,10 +98,18 @@ class CatalogueTests(unittest.TestCase):
 
     def test_invalid_records(self):
         for change in (
-            {"parent": "missing"}, {"parent": "cap.02"}, {"id": "base"},
-            {"world": [0]}, {"local": None}, {"installed_world": [0] * 16},
-            {"materials": []}, {"materials": ["X", "X"]}, {"axis": [1, 2]},
-            {"role": 4}, {"source": {}}, {"evidence": "unknown"},
+            {"parent": "missing"},
+            {"parent": "cap.02"},
+            {"id": "base"},
+            {"world": [0]},
+            {"local": None},
+            {"installed_world": [0] * 16},
+            {"materials": []},
+            {"materials": ["X", "X"]},
+            {"axis": [1, 2]},
+            {"role": 4},
+            {"source": {}},
+            {"evidence": "unknown"},
         ):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 doc = sample()

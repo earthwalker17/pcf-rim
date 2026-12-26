@@ -2,7 +2,13 @@
 
 Tools for building, inspecting and exchanging modular, static mechanical models in Blender. This independent, non-commercial fan project studies **Gipsy Danger** and the maintenance bay in *Pacific Rim* (2013).
 
-The public code is designed to work without film stills, third-party geometry or private asset packs. Its assembly example uses ordinary mechanical parts. Character-specific designs and reference files have separate rights and distribution checks.
+![A blue inspection cover, eight socket screws, a seal and a mounting ring separated along their axes](assets/access-cover.png)
+
+[The studio illustration](examples/presentation.py) adds bores, threads, finishes and alignment guides to the public example. The [artwork manifest](assets/manifest.json) includes the render commands and credit.
+
+The public toolkit runs on its own. You can build an assembly, extract one component into a smaller Blender file, edit a single fastener and return it to the original mounting frame. A searchable HTML catalogue links part IDs to installation records.
+
+The character study and service bay use this same workflow. Their shape data, renders and source references remain outside the public checkout. See [project status](docs/status.md) for measurements and [distribution scope](NOTICE.md) for the distinction between software and artwork.
 
 ## Try it in two commands
 
@@ -13,12 +19,14 @@ python tools/run_blender.py blender/assembly_cli.py --sample build/cover
 python tools/check_sample.py build/cover
 ```
 
-Open `build/cover/reassembled.blend`. The second socket screw has a longer head. The remaining seven still share a single mesh. The example includes whole-assembly, branch and single-part GLBs with matching placement manifests. No extra Python packages are needed for the example.
+Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.py build/cover/reassembled.blend` to include the PCF sidebar for this session. The second socket screw has a longer head. The remaining seven still share a single mesh. The example includes whole-assembly, branch and single-part GLBs with matching placement manifests. No extra Python packages are needed for the example.
 
 | Task | Guide |
 | --- | --- |
 | Build, inspect, change and reinstall a part | [First inspection](docs/quickstart.md) |
-| Use a Blender panel instead of the command line | [Static assembly sidebar](docs/sidebar.md) |
+| Locate an exact ID, isolate a branch or restore a mount | [Blender sidebar](docs/sidebar.md) |
+| Partition the model and rebuild it from the modules | [Self-contained GLB kit](docs/kit.md) |
+| Edit one mesh on a low-memory workstation | [Lightweight native components](docs/components.md) |
 | Search parts, mounting frames and evidence offline | [Parts catalogue](docs/catalog.md) |
 | Validate the hierarchy and installation transforms | [Exchange profile](docs/validation.md) |
 | Check ground contacts and approximate balance | [Support polygon](docs/support.md) |
@@ -28,9 +36,15 @@ Open `build/cover/reassembled.blend`. The second socket screw has a longer head.
 ## Project map
 
 - `src/pcf/` contains the independent Python reader and checks.
+- `tools/` contains the headless launcher, catalogue generator, validator wrapper and optional image development step.
+- `schemas/` defines the exchange manifest.
 - `blender/` contains the Blender-side assembly and export tools.
 - `examples/` contains the redistributable mechanical example.
 - `docs/` tracks reference evidence, design decisions and verified milestones.
 - `tests/` contains automated checks.
 
-Stage one covers editable static assemblies, disassembly views and stills. See [project status](docs/status.md), [contributing](CONTRIBUTING.md) and the [rights notice](NOTICE.md).
+## Contributing
+
+Use the [test commands](CONTRIBUTING.md#check-a-change) before changing the exchange format. [Project status](docs/status.md) lists the checked use cases and measurement limits.
+
+The standalone Python toolkit uses MIT. Blender integrations use GPL-3.0-or-later. The listed artwork uses CC BY-NC 4.0. See the [rights notice](NOTICE.md) for coverage and exclusions.
