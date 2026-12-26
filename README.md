@@ -19,6 +19,7 @@ Open `build/cover/reassembled.blend`. The second socket screw has a longer head.
 | --- | --- |
 | Build, inspect, change and reinstall a part | [First inspection](docs/quickstart.md) |
 | Use a Blender panel instead of the command line | [Static assembly sidebar](docs/sidebar.md) |
+| Search parts, mounting frames and evidence offline | [Parts catalogue](docs/catalog.md) |
 | Validate the hierarchy and installation transforms | [Exchange profile](docs/validation.md) |
 | Check ground contacts and approximate balance | [Support polygon](docs/support.md) |
 | Control memory during offline still production | [Rendering](docs/rendering.md) |
