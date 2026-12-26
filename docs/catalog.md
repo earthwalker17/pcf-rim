@@ -38,6 +38,17 @@ prints the selected part with its visible relationships. Expand the additional
 transforms before printing to include them. With JavaScript disabled, the
 page supplies a plain index for browser search and printing.
 
+## Link a drawing to one part
+
+Use the **Link to this part** anchor beneath the heading. For example,
+`catalog.html#part=lid.screw.02` opens the edited fastener. A relative link
+keeps working if a drawing and the catalogue move together. The bookmark
+matches an exact, case-sensitive ID and resets any filters. An unknown ID
+shows no matching record. **Clear filters** returns to the first part.
+For a batch, link to its containing mesh. To share a link, send the reviewed
+HTML file and the fragment together. A local file path only works on your
+computer.
+
 ## Read the frame and export a branch
 
 Matrices are displayed in rows. The first three columns give the basis

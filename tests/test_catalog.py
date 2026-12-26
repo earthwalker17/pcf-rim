@@ -61,6 +61,17 @@ class CatalogueTests(unittest.TestCase):
         self.assertIn("YOUR_SOURCE.blend", page)
         self.assertIn("default-src 'none'", page)
 
+    def test_bookmarks_are_exact_id_lookups(self):
+        doc = sample()
+        doc["parts"][0]["id"] = "plate + fitting #2 & seal"
+        page = render(doc)
+        self.assertIn("Link to this part", page)
+        self.assertIn("new URLSearchParams({part:r.id})", page)
+        self.assertIn("byId.get(id)", page)
+        self.assertIn('window.addEventListener("hashchange", openBookmark)', page)
+        self.assertEqual(payload(page)[1]["id"], "plate + fitting #2 & seal")
+        self.assertNotIn("document.write", page)
+
     def test_untrusted_text_is_data(self):
         doc = sample()
         attack = '</script><img src=x onerror="alert(1)"> & $(echo unsafe)'

@@ -417,6 +417,8 @@ function select(r,focus=false) {
     add(detail,"p","Try fewer search terms or clear the filters.");
     return;
   }
+  const link = add(detail,"a","Link to this part","link screen");
+  link.href = "#"+new URLSearchParams({part:r.id}).toString();
   const dl = add(detail,"dl");
   field(dl,"Module",r.module);
   field(dl,"Role",r.role);
@@ -465,8 +467,14 @@ get("prev").onclick = () => { page--; fill(); };
 get("jump").onclick = () => get("part").focus();
 get("back").onclick = () => get("query").focus();
 get("print").onclick = () => window.print();
+function openBookmark() {
+  const id = new URLSearchParams(window.location.hash.slice(1)).get("part");
+  clear();
+  select(id === null ? rows[0] : byId.get(id), id !== null);
+}
 get("workspace").hidden = false;
-select(rows[0]);
+window.addEventListener("hashchange", openBookmark);
+openBookmark();
 </script>
 </body>
 </html>
