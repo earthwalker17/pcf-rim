@@ -24,4 +24,6 @@ Choose fresh output names for subsequent runs. The Python unit tests use only th
 
 For the optional [pixel picker](docs/picking.md), run `node tests/pick.test.cjs` and `node tools/pick.cjs examples/cover.lens.json build/cover/front.json build/cover/installed.glb` with Node.js 22 or newer. The cover should report 11 visible IDs.
 
+For the [offline inspector](docs/inspection.md), run `node --test --test-concurrency=1 tests/inspect-render.test.cjs tests/inspect-extract.test.cjs`. Check the actual sample with and without WebGL 2, at desktop and phone widths. A single mesh saved from the viewer should pass the independent installation audit.
+
 Include the installed Blender version and platform when reporting an export or rendering problem. Inspect file names and paths for private data before sharing logs.

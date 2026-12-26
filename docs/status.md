@@ -11,6 +11,7 @@ PCF Rim covers static mechanical assemblies. The public example is a small inspe
 | [Edit a native component](components.md) | Blender opens a single installed branch or a region with downstream branches removed. A verified mesh can return to a new copy of its source. |
 | [Rebuild from a GLB kit](kit.md) | The sample can be split into three modules, moved and reconstructed with Python. The installed and reassembled test cases reproduce both original files byte for byte. |
 | [Identify parts in a still](picking.md) | The orthographic example resolves all eleven cover meshes. The test suite checks projected pixels against independent rays. |
+| [Inspect one part offline](inspection.md) | Desktop and phone-width tests select, isolate, hide and restore meshes. Single-part downloads retain their installation records. The list and downloads also work with WebGL 2 disabled. |
 | [Inspect the exported geometry](validation.md) | The reader checks identifiers, placement, bounds, materials and parent links. A separate Khronos check reported zero errors or warnings on the four sample exports. |
 
 The [inspection-cover illustration](../assets/manifest.json) uses the same sample with presentation geometry and lighting. Its display-only additions are documented in [the render script](../examples/presentation.py).

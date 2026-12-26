@@ -6,7 +6,7 @@ Tools for building, inspecting and exchanging modular, static mechanical models 
 
 [The studio illustration](examples/presentation.py) adds bores, threads, finishes and alignment guides to the public example. The [artwork manifest](assets/manifest.json) includes the render commands and credit.
 
-The public toolkit runs on its own. You can build an assembly, extract one component into a smaller Blender file, edit a single fastener and return it to the original mounting frame. A searchable HTML catalogue links part IDs to installation records.
+The public toolkit runs on its own. You can build an assembly, extract one component into a smaller Blender file, edit a single fastener and return it to the original mounting frame. A searchable HTML catalogue links part IDs to installation records. The [offline 3D inspector](docs/inspection.md) can isolate a mesh and save it with its original mounting information.
 
 The character study and service bay use this same workflow. Their shape data, renders and source references remain outside the public checkout. See [project status](docs/status.md) for measurements and [distribution scope](NOTICE.md) for the distinction between software and artwork.
 
@@ -28,6 +28,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Partition the model and rebuild it from the modules | [Self-contained GLB kit](docs/kit.md) |
 | Edit one mesh on a low-memory workstation | [Lightweight native components](docs/components.md) |
 | Search parts, mounting frames and evidence offline | [Parts catalogue](docs/catalog.md) |
+| Open a module, inspect its surfaces and save a single part | [Offline 3D inspector](docs/inspection.md) |
 | Identify a visible part at a pixel in a still | [Static view picker](docs/picking.md) |
 | Validate the hierarchy and installation transforms | [Exchange profile](docs/validation.md) |
 | Check ground contacts and approximate balance | [Support polygon](docs/support.md) |
@@ -48,4 +49,4 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 
 Use the [test commands](CONTRIBUTING.md#check-a-change) before changing the exchange format. [Project status](docs/status.md) lists the checked use cases and measurement limits.
 
-The standalone Python and Node.js tools use MIT. Blender integrations use GPL-3.0-or-later. The listed artwork uses CC BY-NC 4.0. See the [rights notice](NOTICE.md) for coverage and exclusions.
+The standalone Python, Node.js and browser tools use MIT. Blender integrations use GPL-3.0-or-later. The listed artwork uses CC BY-NC 4.0. See the [rights notice](NOTICE.md) for coverage and exclusions.

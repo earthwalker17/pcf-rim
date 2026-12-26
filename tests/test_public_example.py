@@ -11,16 +11,22 @@ from pathlib import Path
 
 class ArtworkTests(unittest.TestCase):
     def test_documented_cover(self):
+        self.check_artwork("access-cover.png", "examples/presentation.py")
+
+    def test_documented_inspector(self):
+        self.check_artwork("inspector.png", "tools/inspect.html")
+
+    def check_artwork(self, filename, source):
         root = Path(__file__).resolve().parents[1]
         assets = root / "assets"
         report = json.loads((assets / "manifest.json").read_text(encoding="utf-8"))
-        covers = [row for row in report["artworks"] if row["file"] == "access-cover.png"]
+        covers = [row for row in report["artworks"] if row["file"] == filename]
         self.assertEqual(len(covers), 1)
         row = covers[0]
         self.assertEqual(row["license"], "CC-BY-NC-4.0")
         self.assertTrue(row["creator"])
         self.assertEqual(
-            (assets / row["source"]).resolve(strict=True), root / "examples" / "presentation.py"
+            (assets / row["source"]).resolve(strict=True), root / source
         )
         raw = (assets / row["file"]).read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(), row["sha256"])

@@ -14,6 +14,20 @@
       "sha256": "a223ff8f08b859ab1941400300d1730f3fda14cf6661407b18807a7428bd28c9",
       "render": "python tools/run_blender.py examples/presentation.py --output build/inspection-cover.exr --width 1600 --height 720 --samples 48",
       "develop": "python tools/develop.py --ev -0.65 build/inspection-cover.exr"
+    },
+    {
+      "file": "inspector.png",
+      "title": "A socket screw selected in the offline assembly inspector",
+      "creator": "PCF Rim contributors",
+      "license": "CC-BY-NC-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+      "source": "../tools/inspect.html",
+      "basis": "The PCF user interface and the public inspection cover. No external design or reference assets.",
+      "width": 1180,
+      "height": 800,
+      "sha256": "23e2693397d8f847263660a8d06e7b212336053f690c0acca00a49819a81413e",
+      "render": "python tools/run_blender.py blender/assembly_cli.py --sample build/cover",
+      "capture": "Open tools/inspect.html offline at 1180 x 800. Load installed.glb and installed.json, select lid.screw.02 and capture the default oblique view."
     }
   ]
 }

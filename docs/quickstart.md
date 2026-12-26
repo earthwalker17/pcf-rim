@@ -15,6 +15,10 @@ The first command creates three editable scenes in `build/cover/`. Open **access
 
 The second command opens the four GLB and JSON pairs outside Blender. Expect “Verified” and zero exit status. The complete model has thirteen nodes, including two mounting groups. Its bounding box remains 1.220 × 1.220 × 0.242 m. Only the second screw should gain a distinct mesh.
 
+## Inspect a part in your browser
+
+Open [the local viewer](../tools/inspect.html) from the checkout. Drop `installed.glb` and `installed.json` from the sample together. Select `lid.screw.02`, isolate it and save the pair of single-part files. The [inspection guide](inspection.md) covers the controls and a readback check.
+
 ## Edit and export
 
 To work interactively, follow the [Blender sidebar guide](sidebar.md). The command-line entry points also work without the sidebar.
