@@ -1,0 +1,33 @@
+# Rendering on shared memory
+
+Render one scene at a time. Hide unneeded equipment before rendering. Use linked mesh data for repeated fasteners. Monitor free system memory as well as Blender's working set. The integrated GPU also consumes system RAM. A small Cycles tile can reduce image-buffer cost, while geometry, shader data and acceleration structures still need to fit.
+
+## Profile a job
+
+The optional launcher profile uses [psutil](https://pypi.org/project/psutil/). Run from a separate tools environment.
+
+```sh
+python -m pip install psutil
+python tools/run_blender.py --threads 4 --profile build/profile.json --log build/build.log blender/assembly_cli.py --sample build/cover
+```
+
+The profile includes startup and shutdown. The launcher samples available memory every quarter second. Windows also provides a peak working set counter. It runs Blender below normal priority on Windows and leaves other processes alone.
+
+## Keep the denoiser out of the modelling process
+
+For a still, use Cycles with the following settings. Render one view to disk. Close the worker before processing it.
+
+- Save a **multilayer OpenEXR** in scene-linear Rec.709 with a **Combined** pass.
+- In the view layer enable **Denoising Data**. Preserve **Denoising Normal** and **Denoising Albedo**. Include the **Z** pass for depth inspection.
+- Disable in-render denoising. The render may use half precision for ordinary HDR ranges. Inspect values for clipping on intense emitters.
+
+Install optional dependencies in the separate environment. On Windows the utility discovers the CPU library and colour configuration from Blender 4.5. Other distributions may require explicit `--library` and `--config` paths to a trusted OIDN 2 library and Blender's OCIO configuration. Use the matching CPU backend from the same installation.
+
+```sh
+python -m pip install numpy OpenEXR opencolorio Pillow psutil
+python tools/develop.py --threads 3 --memory 256 --ev -1.0 build/inspection.exr
+```
+
+The utility passes floating-point radiance, normals and diffuse colour to [Open Image Denoise](https://www.openimagedenoise.org/documentation.html). Its memory setting is a target for the filter. EXR decoding, arrays and colour transforms require additional memory. The result uses AgX and goes to a same-stem RGB PNG, replacing a previous PNG of that name. Exposure is in stops. Use `--keep-linear` to preserve intermediate arrays. The default layer is `ViewLayer`.
+
+Measure with representative views. Separate shader compilation and scene loading from actual sampling when comparing EEVEE and Cycles. Keep the raw passes until the processed still is accepted.
