@@ -77,6 +77,24 @@ The branch starts at the chosen root's local origin. Its children keep their loc
 
 The menu follows parent links in the active GLB. Hidden descendants in the file belong to the export. A branch opened from a kit file is limited to that file’s members. Load the installed assembly to include descendants in other modules. Use [partial exports](subsets.md) when you want to omit particular branches.
 
+## Combine parts from different branches
+
+Use **Combine** beside the search field in **Parts**. The checkboxes start with the meshes active in the view, taking account of hiding and isolation. A clipped surface still represents a whole mesh.
+
+1. Open the two installed cover files. Click **Combine** and **Clear**.
+2. Filter by `=port.frame` and click **Add matches**. Repeat for `=lid.screw.02` and `=lid.screw.03`. The equals sign makes an ID match exact. Searches are case insensitive. Changing the search preserves earlier choices.
+3. Review the three rows with **Checked only**. **Show checked** displays the chosen meshes. **From view** restores the set that was active when the dialog opened. **Add matches** and **Remove matches** work across every page of search results.
+4. Inside **Combine**, save GLB and JSON. Keep matching downloads together under `build`. Reopen the pair in another viewer or check the installation from the command line.
+
+```powershell
+$env:PYTHONPATH = "src"
+python -B -m pcf.audit build/selection-3.glb build/selection-3.json --installed build/cover/installed.json
+```
+
+The example gives five nodes, three parts and two distinct meshes. The frame and both screws keep their mutual spacing and the screws still share geometry. The other nodes, `port` and `lid`, are mounting groups.
+
+A set stays in the open file’s coordinates. A kit member can use a different origin from the full assembly. Start in the installed file to combine parts from different kit members. Unchecked ancestors needed to locate selected parts remain as empty groups. Their own surfaces, material assignments, weights and contact points are omitted. Their bounds describe the retained descendants. Use **Save branch** for a complete subtree at its root, or **Save part** for one mesh at the origin.
+
 ## Input profile
 
 Use static PCF exports with individually identified mesh nodes. The extraction tool handles the position, normal and index data of untextured triangles, including multiple primitives and shared meshes. It accepts the project’s standard PBR factors and emissive strength. **Save part** exports one mesh. **Save branch** includes its selected root and all descendants in that file. To split a virtual instance, use the [Blender tools](sidebar.md) first. Treat the assembly and its manifest as a pair. The viewer cannot recover installation metadata lost before export.
@@ -88,7 +106,7 @@ The viewer is scoped to PCF files. It does not retrieve external buffers or text
 Use Node.js 22 or newer. The synthetic cases are independent of the example and require no package installation.
 
 ```sh
-node --test --test-concurrency=1 tests/inspect-render.test.cjs tests/inspect-extract.test.cjs tests/inspect-section.test.cjs tests/section.test.cjs
+node --test --test-concurrency=1 tests/inspect-render.test.cjs tests/inspect-extract.test.cjs tests/inspect-section.test.cjs tests/section.test.cjs tests/inspect-selection.test.cjs
 ```
 
-The tests cover transforms, instances, depth picking on both sides of a plane, section lines and files, material and geometry checks, single-part and branch exports, invalid input, and renderer lifecycle. To check actual shader compilation and download behaviour, run the inspection cover walkthrough in a browser as well.
+The tests cover transforms, instances, depth picking on both sides of a plane, section lines and files, material and geometry checks, single-part, branch and multi-part exports, invalid input, and renderer lifecycle. To check actual shader compilation and download behaviour, run the inspection cover walkthrough in a browser as well.

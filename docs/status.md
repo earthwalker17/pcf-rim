@@ -14,6 +14,7 @@ PCF Rim covers static mechanical assemblies. The public example is a small inspe
 | [Identify parts in a still](picking.md) | The orthographic example resolves all eleven cover meshes. The test suite checks projected pixels against independent rays. |
 | [Inspect parts and branches offline](inspection.md) | Select, isolate, hide and restore meshes or a branch. Download one screw, or the panel and all eight shared screws, with their original installation records. The part list and downloads also work with WebGL 2 disabled. |
 | [Add portable finishes](surfaces.md) | The cover example embeds seven RGB textures. All 13 installation records pass readback and the textured GLB passes the independent validator with zero errors and warnings. |
+| [Combine parts across branches](inspection.md#combine-parts-from-different-branches) | A frame and two screws retain five installation records and two distinct meshes. All five records matched the installed example. |
 | [Draw a cross section](inspection.md#look-inside-a-part) | At Y = 0.62 m, five installed cover meshes produce 283 line segments. The SVG and metric JSON use the same surface intersections. A clipped view leaves exported meshes intact. |
 | [Inspect the exported geometry](validation.md) | The reader checks identifiers, placement, bounds, materials and parent links. A separate Khronos check reported zero errors or warnings on the four sample exports. |
 
@@ -32,6 +33,7 @@ Measurements below describe the local fan model in its standing pose. They are u
 | Local edits | Separate knee and shoulder tests altered one linked fastener at a time and retained all 3,085 other mesh objects. |
 | [Combined edits](merge.md) | A knee stud grew by 3 mm and a shoulder fastener by 2 mm in separate files. The installed result reopened with the other 3,084 body meshes, 296 bay meshes, nine cameras and 55 lights unchanged. |
 | Single parts | The offline inspector's export function produced one GLB and placement manifest for each of the 3,086 mesh objects. All passed independent readback and Khronos validation with zero errors and warnings. |
+| Custom combinations | One selection from each of 32 files produced 209 mesh objects and 489 installation records in total. The exported files preserved 33 shared instances and 516 contact points. All 32 saved combinations passed reimport and validation with no errors or warnings. These samples overlap and do not cover all possible sets. |
 | Subassemblies | The same exporter retained all 540 nested selections in the 23 units. The branch tests checked 8,354 installation records with overlapping membership. All 540 exports passed Khronos validation with zero errors and warnings. |
 | Exchange | Seven clean Blender import checks included the complete assembly, bay, shoulder, isolated knee fastener, head, separate cabin and installed cabin. The standard assembly's largest bound difference was under 0.000002 m. |
 | Materials | Across 46 finishes, 9,087 material assignments account for every triangle in the assembled GLB, counting shared meshes at each installed position. |

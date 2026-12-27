@@ -35,6 +35,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Validate the hierarchy and installation transforms | [Exchange profile](docs/validation.md) |
 | Check ground contacts and approximate balance | [Support polygon](docs/support.md) |
 | Add UVs and embedded material maps to a display copy | [Portable finishes](docs/surfaces.md) |
+| Save a custom set in the open file’s coordinates | [Combine parts](docs/inspection.md#combine-parts-from-different-branches) |
 | Draw a cross section and measure its lines without a GPU | [Section tool](docs/inspection.md#look-inside-a-part) |
 | Control memory during offline still production | [Rendering](docs/rendering.md) |
 | Understand the visual evidence and gaps | [Body references](docs/references/body.md) · [Hangar references](docs/references/hangar.md) |
