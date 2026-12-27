@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
 /**
  * PCFExtract.one(arrayBuffer, manifest, id) -> {glb: ArrayBuffer, manifest}
+ * PCFExtract.branch(arrayBuffer, manifest, id) -> {glb: ArrayBuffer, manifest}
  *
- * Export one static mesh node in its own frame. The supplied JSON describes
+ * Export one static mesh or a complete subtree at its root. The JSON describes
  * the entire input GLB, including any mounting groups. Reinstall with the
  * returned installed_world, even when the input was itself a detached module.
  * Both inputs remain unmodified. No files, URLs or application state are read.
  *
  * Uses the kit's untextured triangle profile, also accepting interleaved
  * float positions and normals. Checks the whole assembly's metadata, then
- * reads vertex and index values only for the chosen mesh.
+ * reads vertex and index values only for the selected meshes.
  */
 (() => {
   "use strict";
@@ -105,17 +106,27 @@
     return matrix(out);
   }
 
-  function contactPoint(m,point) {
-    // Solve the affine transform for a point supplied in assembly coordinates.
-    const [a,d,g,, b,e,h,, c,f,i,, tx,ty,tz] = m;
-    const det = a*(e*i-f*h) - b*(d*i-f*g) + c*(d*h-e*g);
-    check(Number.isFinite(det) && Math.abs(det) > 1e-12, "Singular contact frame");
-    const [x,y,z] = vector(point,3).map((v,j) => v-[tx,ty,tz][j]);
-    return vector([
-      ((e*i-f*h)*x + (c*h-b*i)*y + (b*f-c*e)*z)/det,
-      ((f*g-d*i)*x + (a*i-c*g)*y + (c*d-a*f)*z)/det,
-      ((d*h-e*g)*x + (b*g-a*h)*y + (a*e-b*d)*z)/det,
-    ],3);
+  function contactFrame(m) {
+    // Invert the linear map once per selection. Pivoting, as in pcf.kit,
+    // handles mirrored, skewed and small-scale frames without a volume cutoff.
+    const rows = [0,1,2].map(i => [m[i],m[i+4],m[i+8], I[i],I[i+4],I[i+8]]);
+    for (let k=0; k<3; k++) {
+      for (let i=k+1; i<3; i++) {
+        if (Math.abs(rows[i][k]) > Math.abs(rows[k][k])) [rows[i],rows[k]] = [rows[k],rows[i]];
+      }
+      const pivot = rows[k][k];
+      check(Number.isFinite(pivot) && Math.abs(pivot) > 1e-12, "Singular contact frame");
+      rows[k] = rows[k].map(x => x/pivot);
+      for (let i=0; i<3; i++) {
+        if (i === k) continue;
+        const factor = rows[i][k];
+        rows[i] = rows[i].map((x,j) => x-factor*rows[k][j]);
+      }
+    }
+    return point => {
+      const [x,y,z] = point.map((v,j) => v-m[12+j]);
+      return vector(rows.map(r => r[3]*x+r[4]*y+r[5]*z),3);
+    };
   }
 
   function box(lo,hi) {
@@ -229,7 +240,7 @@
     return {bounds,names,streams};
   }
 
-  function match(doc,manifest,id) {
+  function match(doc,manifest,id,descendants) {
     check(manifest?.schema_version === 1 && manifest.units === "m" && manifest.basis === "glTF" &&
       list(manifest.parts) && manifest.parts.length === doc.nodes.length,
       "Expected the matching complete PCF v1 manifest in glTF metres");
@@ -266,6 +277,10 @@
         check(extras.pcf_parent === (mount ?? "") || extras.pcf_parent === mount,
           "GLB attachment and installed parent disagree");
       }
+      if ("contact_points" in row) {
+        check(Array.isArray(row.contact_points), "Invalid contact points");
+        for (const point of row.contact_points) vector(point,3);
+      }
       for (const field of ["module","role","source","evidence"]) {
         const pcf = "pcf_" + field;
         if (field in row && pcf in extras) {
@@ -281,14 +296,15 @@
           "Manifest and GLB materials disagree");
         own = transform(world,mesh.bounds);
       }
-      order.push({node,row,parent,world,installed,mount,mesh,own});
+      order.push({index,node,row,parent,world,installed,mount,mesh,own});
     }
     for (const root of doc.scenes[0].nodes) visit(root,null);
     for (const item of order) {
       for (const child of item.node.children ?? []) visit(child,item);
     }
     check(order.length === doc.nodes.length, "Missing or unreachable GLB nodes");
-    for (const item of order.reverse()) {
+    for (let i=order.length-1; i>=0; i--) {
+      const item = order[i];
       const {row,parent,own,subtree} = item;
       if ("bounds" in row) {
         const actual = own || subtree;
@@ -298,9 +314,20 @@
       }
       if (parent) parent.subtree = union(parent.subtree,union(own,subtree));
     }
-    const chosen = order.find(item => item.row.id === id);
-    check(chosen?.mesh, "Select an existing mesh ID, not a mounting group");
-    return chosen;
+    const root = order.find(item => item.row.id === id);
+    if (!descendants) {
+      check(root?.mesh, "Select an existing mesh ID, not a mounting group");
+      return [root];
+    }
+    check(root, "Select an existing part or group ID");
+    check(root.own || root.subtree, "The selected branch contains no mesh");
+    // Parent links were matched against the manifest. The walk is parent-first,
+    // even if neither input table follows the hierarchy or uses related names.
+    const selected = new Set([root]);
+    for (const item of order) {
+      if (selected.has(item.parent)) selected.add(item);
+    }
+    return [...selected];
   }
 
   function validate(data,stream) {
@@ -353,20 +380,41 @@
     return out;
   }
 
-  function extract(doc,data,{node,mesh}) {
+  function extract(doc,data,items) {
     // The parsed GLB is private to this call, so remap its selected records in place.
-    const chosen = doc.meshes[node.mesh];
-    for (const key of ["matrix","translation","rotation","scale","children"]) delete node[key];
-    node.mesh = 0;
     const out = {
-      asset:doc.asset, scene:0, scenes:[{nodes:[0]}], nodes:[node], meshes:[chosen],
+      asset:doc.asset, scene:0, scenes:[{nodes:[0]}], nodes:[], meshes:[],
       materials:[], accessors:[], bufferViews:[], buffers:[{byteLength:0}],
     };
+    const nodes = new Map(items.map(({index},i) => [index,i]));
+    const meshes = new Map(), streams = new Map();
+    for (const {node,mesh} of items) {
+      if (!out.nodes.length) {
+        for (const key of ["matrix","translation","rotation","scale"]) delete node[key];
+      }
+      const children = (node.children ?? []).filter(n => nodes.has(n));
+      if (children.length) node.children = children.map(n => nodes.get(n));
+      else delete node.children;
+      out.nodes.push(node);
+      if (!mesh) continue;
+      if (!meshes.has(node.mesh)) {
+        meshes.set(node.mesh,out.meshes.length);
+        out.meshes.push(doc.meshes[node.mesh]);
+        // Shared indices must be valid for the smallest referenced position
+        // array. A position stream used as a normal still needs its extrema.
+        for (const [index,stream] of mesh.streams) {
+          const prior = streams.get(index);
+          if (!prior || stream.kind === "POSITION") streams.set(index,stream);
+          else if (stream.kind === "indices") prior.limit = Math.min(prior.limit,stream.limit);
+        }
+      }
+      node.mesh = meshes.get(node.mesh);
+    }
     const arrays = new Map(), materials = new Map();
     let end = 0;
-    for (const [index,stream] of mesh.streams) {
+    for (const [index,stream] of streams) {
       const {acc,width,kind} = stream, length = width * acc.count;
-      check(end+length <= data.byteLength + 3*mesh.streams.size, "Overlapping geometry exceeds input size");
+      check(end+length <= data.byteLength + 3*streams.size, "Overlapping geometry exceeds input size");
       validate(data,stream);
       arrays.set(index,out.accessors.length);
       acc.bufferView = out.bufferViews.length;
@@ -377,43 +425,74 @@
       end = align(end+length);
     }
     out.buffers[0].byteLength = end;
-    for (const p of chosen.primitives) {
-      if (!materials.has(p.material)) {
-        materials.set(p.material,out.materials.length);
-        out.materials.push(doc.materials[p.material]);
+    for (const mesh of out.meshes) {
+      for (const p of mesh.primitives) {
+        if (!materials.has(p.material)) {
+          materials.set(p.material,out.materials.length);
+          out.materials.push(doc.materials[p.material]);
+        }
+        p.material = materials.get(p.material);
+        for (const k of Object.keys(p.attributes)) p.attributes[k] = arrays.get(p.attributes[k]);
+        if ("indices" in p) p.indices = arrays.get(p.indices);
       }
-      p.material = materials.get(p.material);
-      for (const k of Object.keys(p.attributes)) p.attributes[k] = arrays.get(p.attributes[k]);
-      if ("indices" in p) p.indices = arrays.get(p.indices);
     }
     if (out.materials.some(m => m.extensions?.[EMISSION])) {
       out.extensionsUsed = [EMISSION];
       if (doc.extensionsRequired?.includes(EMISSION)) out.extensionsRequired = [EMISSION];
     }
-    return write(out,data,mesh.streams);
+    return write(out,data,streams);
+  }
+
+  function placement(items) {
+    const root = items[0], rows = new Map(), subtrees = new Map();
+    let toLocal;
+    for (const item of items) {
+      const row = JSON.parse(JSON.stringify(item.row));
+      if ("contact_points" in row) {
+        toLocal ??= contactFrame(root.row.world);
+        row.contact_points = row.contact_points.map(toLocal);
+      }
+      row.installed_parent = item.mount;
+      row.installed_world = item.installed.slice();
+      if (item === root) {
+        row.parent = null;
+        row.local = I.slice();
+        row.world = I.slice();
+      } else {
+        row.world = multiply(rows.get(item.parent).world,row.local);
+      }
+      // Transform mesh-local boxes directly. Reorienting an already expanded
+      // world box would overestimate the bounds of a rotated or skewed group.
+      if (item.mesh) row.bounds = item === root ? item.mesh.bounds : transform(row.world,item.mesh.bounds);
+      else delete row.bounds;
+      rows.set(item,row);
+    }
+    for (let i=items.length-1; i>=0; i--) {
+      const item = items[i], row = rows.get(item);
+      const box = union(row.bounds,subtrees.get(item));
+      if (box && !item.mesh) row.bounds = box.map(v => v.slice());
+      if (item !== root) subtrees.set(item.parent,union(subtrees.get(item.parent),box));
+    }
+    return {schema_version:1,units:"m",basis:"glTF",parts:[...rows.values()]};
+  }
+
+  function select(arrayBuffer,manifestObject,id,descendants) {
+    check(label(id), descendants ? "Expected a part or group ID" : "Expected a mesh ID");
+    const {doc,data} = read(arrayBuffer);
+    profile(doc);
+    const items = match(doc,manifestObject,id,descendants);
+    return {glb:extract(doc,data,items),manifest:placement(items)};
   }
 
   function one(arrayBuffer,manifestObject,id) {
-    check(label(id), "Expected a mesh ID");
-    const {doc,data} = read(arrayBuffer);
-    profile(doc);
-    const part = match(doc,manifestObject,id);
-    const row = JSON.parse(JSON.stringify(part.row));
-    if ("contact_points" in row) {
-      check(Array.isArray(row.contact_points), "Invalid contact points");
-      row.contact_points = row.contact_points.map(p => contactPoint(row.world,p));
-    }
-    row.installed_parent = part.mount;
-    row.installed_world = part.installed.slice();
-    row.parent = null;
-    row.local = I.slice();
-    row.world = I.slice();
-    row.bounds = part.mesh.bounds;
-    const manifest = {schema_version:1,units:"m",basis:"glTF",parts:[row]};
-    return {glb:extract(doc,data,part),manifest};
+    return select(arrayBuffer,manifestObject,id,false);
   }
 
-  const api = Object.freeze({one});
+  function branch(arrayBuffer,manifestObject,id) {
+    return select(arrayBuffer,manifestObject,id,true);
+  }
+
+  const api = Object.freeze({one,branch});
   globalThis.PCFExtract = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

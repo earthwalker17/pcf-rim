@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const test = require("node:test");
 const vm = require("node:vm");
 const api = require("../tools/inspect-extract.js");
-const {one} = api;
+const {one,branch} = api;
 
 const I = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
 const mount = [0,1,0,0, -1,0,0,0, 0,0,1,0, 10,20,30,1];
@@ -105,15 +105,18 @@ function fixture(mutate = () => {}, indexBytes = 2) {
   return [encode(doc,bin),manifest];
 }
 
-test("the classic script and CommonJS expose only the synchronous one method", () => {
+test("the classic script and CommonJS expose the same synchronous extraction methods", () => {
   assert.strictEqual(globalThis.PCFExtract,api);
-  assert.deepEqual(Object.keys(api),["one"]);
+  assert.deepEqual(Object.keys(api).sort(),["branch","one"]);
   const browser = {TextEncoder,TextDecoder};
   vm.runInNewContext(fs.readFileSync(require.resolve("../tools/inspect-extract.js"),"utf8"),browser);
   const args = fixture();
   const result = browser.PCFExtract.one(...args,"piece");
   assert.deepEqual(Buffer.from(result.glb),Buffer.from(one(...args,"piece").glb));
   assert.equal(result.manifest.parts[0].id,"piece");
+  const tree = browser.PCFExtract.branch(...args,"piece");
+  assert.deepEqual(Buffer.from(tree.glb),Buffer.from(branch(...args,"piece").glb));
+  assert.equal(tree.manifest.parts.length,2);
 });
 
 test("isolate one node, keep its mounting record and express bounds and contacts locally", () => {
@@ -290,4 +293,199 @@ test("detect out-of-range streams, non-finite vertices, false extrema and bad in
     (d,r,bin) => { bin.writeFloatLE(-5,12); },
     (d,r,bin) => { bin.writeUInt16LE(3,178); },
   ]) assert.throws(() => one(...fixture(mutate),"piece"));
+});
+
+// A rotated, translated stud under a scaled mesh. Its two accessors for
+// normals and indices are shared across distinct meshes, not just nodes.
+const studLocal = [0,1,0,0, -2,0,0,0, 0,0,1,0, 1,2,-1,1];
+const studWorld = [-1,0,0,0, 0,-4,0,0, 0,0,1,0, 5,24,33,1];
+function assembly() {
+  return fixture((doc,rows) => {
+    Object.assign(doc.nodes[3],{
+      translation:[1,2,-1],scale:[1,2,1],rotation:[0,0,Math.SQRT1_2,Math.SQRT1_2],
+    });
+    const p = doc.meshes[0].primitives[0];
+    p.attributes.NORMAL = 3;
+    p.indices = 4;
+    Object.assign(rows[0],{
+      local:[...studLocal],world:[...studWorld],bounds:[[4,20,41],[6,24,41]],
+      role:"sole",support_group:"pad",contact_points:[[6,24,41],[5,20,41],[4,24,41]],
+    });
+    rows[2].bounds = [[4,19,30],[10,24,41]];
+    doc.extensionsRequired = [emission];
+  });
+}
+
+// Check the actual scene hierarchy independently of manifest or node ordering.
+function inspectBranch({glb,manifest},root,parents) {
+  assert.ok(glb instanceof ArrayBuffer);
+  const {doc,bin} = decode(glb);
+  const key = i => doc.nodes[i].extras.pcf_id;
+  assert.deepEqual(doc.scenes[0].nodes.map(key),[root]);
+  const ids = Object.keys(parents).sort();
+  assert.deepEqual(doc.nodes.map((_,i) => key(i)).sort(),ids);
+  assert.deepEqual(manifest.parts.map(row => row.id).sort(),ids);
+  const rows = Object.fromEntries(manifest.parts.map(row => [row.id,row]));
+  const nodes = Object.fromEntries(doc.nodes.map(node => [node.extras.pcf_id,node]));
+  for (const id of ids) {
+    assert.equal(rows[id].parent,parents[id]);
+    assert.deepEqual((nodes[id].children ?? []).map(key).sort(),ids.filter(k => parents[k] === id));
+    assert.equal(nodes[id].extras.pcf_parent,rows[id].installed_parent ?? "");
+  }
+  assert.deepEqual(rows[root].world,I);
+  assert.deepEqual(rows[root].local,I);
+  return {rows,nodes,doc,bin};
+}
+
+test("a group keeps shared mesh data, child frames, original mounts and subtree bounds", () => {
+  const [glb,m] = assembly();
+  const before = glb.slice(0), snapshot = JSON.stringify(m);
+  const result = branch(glb,m,"fixture");
+  const {rows,nodes,doc,bin} = inspectBranch(result,"fixture",{
+    fixture:null,piece:"fixture",twin:"fixture",stud:"piece",
+  });
+  for (const original of m.parts) {
+    const r = rows[original.id];
+    assert.equal(r.installed_parent,original.parent);
+    assert.deepEqual(r.installed_world,original.world);
+    if (r.id !== "fixture") assert.deepEqual(r.local,original.local);
+  }
+  assert.deepEqual(rows.piece.world,local);
+  assert.deepEqual(rows.stud.world,[0,1,0,0, -4,0,0,0, 0,0,1,0, 4,5,3,1]);
+  assert.deepEqual(rows.twin.world,I);
+  // The group encloses the stud even though its mesh parent does not.
+  assert.deepEqual(rows.fixture.bounds,[[-1,0,0],[4,6,11]]);
+  assert.deepEqual(rows.piece.bounds,[[0,3,4],[4,4,6]]);
+  assert.deepEqual(rows.stud.bounds,[[0,4,11],[4,6,11]]);
+  assert.deepEqual(rows.piece.contact_points,[[2,4,4]]);
+  assert.deepEqual(rows.stud.contact_points,[[4,4,11],[0,5,11],[4,6,11]]);
+  assert.equal(rows.stud.support_group,"pad");
+  assert.equal(rows.stud.role,"sole");
+  assert.ok(!("mesh" in nodes.fixture));
+  assert.equal(nodes.twin.mesh,nodes.piece.mesh);
+  assert.notEqual(nodes.stud.mesh,nodes.piece.mesh);
+  assert.equal(doc.meshes.length,2);
+  const a = doc.meshes[nodes.piece.mesh].primitives[0];
+  const b = doc.meshes[nodes.stud.mesh].primitives[0];
+  assert.equal(a.indices,b.indices);
+  assert.equal(a.attributes.NORMAL,b.attributes.NORMAL);
+  assert.equal(doc.accessors.length,5);
+  assert.equal(doc.bufferViews.length,5);
+  assert.equal(bin.length,4*36+8);
+  assert.ok(!bin.includes(0xdd));
+  assert.deepEqual(doc.extensionsRequired,[emission]);
+  // Independent re-read validates the rewritten GLB transforms and resources.
+  for (const id of ["piece","stud","twin"]) {
+    assert.deepEqual(one(result.glb,result.manifest,id),one(glb,m,id));
+  }
+  rows.piece.notes.tag = "changed";
+  rows.stud.installed_world[12] = 0;
+  rows.stud.contact_points[0][0] = 0;
+  assert.equal(JSON.stringify(m),snapshot);
+  assert.deepEqual(glb,before);
+});
+
+test("extract a mesh branch directly or from a detached group, then extract its child", () => {
+  const [glb,m] = assembly();
+  const detached = branch(glb,m,"fixture");
+  const result = branch(detached.glb,detached.manifest,"piece");
+  const {rows} = inspectBranch(result,"piece",{piece:null,stud:"piece"});
+  assert.deepEqual(rows.piece.installed_world,world);
+  assert.equal(rows.piece.installed_parent,"fixture");
+  assert.deepEqual(rows.piece.bounds,[[-1,0,0],[1,1,2]]);
+  assert.deepEqual(rows.piece.contact_points,[[0,1,0]]);
+  assert.deepEqual(rows.stud.installed_world,studWorld);
+  assert.equal(rows.stud.installed_parent,"piece");
+  assert.deepEqual(rows.stud.world,studLocal);
+  assert.deepEqual(rows.stud.local,studLocal);
+  assert.deepEqual(rows.stud.bounds,[[-1,1,7],[1,3,7]]);
+  assert.deepEqual(rows.stud.contact_points,[[1,1,7],[-1,2,7],[1,3,7]]);
+  assert.deepEqual(result,branch(glb,m,"piece"));
+  const leaf = branch(result.glb,result.manifest,"stud");
+  assert.deepEqual(leaf,one(glb,m,"stud"));
+  assert.deepEqual(leaf.manifest.parts[0].contact_points,[[-1,0,8],[0,1,8],[1,0,8]]);
+  assert.ok(!("extensionsUsed" in decode(leaf.glb).doc));
+});
+
+test("follow current parents across an omitted mount and discard a similarly named sibling", () => {
+  const input = fixture((d,r) => {
+    // The original twin mount is absent from this partial assembly.
+    d.nodes[2].children = [3,0];
+    d.nodes[0].children = [1];
+    d.nodes[1].extras.pcf_parent = "omitted";
+    Object.assign(r[3],{parent:"piece",world:[...world],installed_world:[...world],
+      installed_parent:"omitted"});
+    Object.assign(d.nodes[3].extras,{pcf_id:"piece.unrelated",pcf_parent:"fixture"});
+    Object.assign(r[0],{id:"piece.unrelated",parent:"fixture",world:[...mount]});
+  });
+  const result = branch(...input,"piece");
+  const {rows,nodes,doc,bin} = inspectBranch(result,"piece",{piece:null,twin:"piece"});
+  assert.equal(rows.twin.installed_parent,"omitted");
+  assert.deepEqual(rows.twin.installed_world,world);
+  assert.deepEqual(rows.twin.world,I);
+  assert.equal(nodes.twin.mesh,nodes.piece.mesh);
+  assert.equal(doc.meshes.length,1);
+  assert.equal(doc.accessors.length,4);
+  assert.deepEqual(doc.materials.map(m => m.name).sort(),["café","paint"]);
+  // The discarded positions shared a source buffer view with the retained mesh.
+  assert.equal(bin.length,116);
+  assert.ok(!bin.includes(decode(input[0]).bin.subarray(104,140)));
+  assert.deepEqual(one(result.glb,result.manifest,"twin"),one(...input,"twin"));
+});
+
+test("recompute a nested group's bounds after removing an oblique mount", () => {
+  // Inverting an already axis-aligned world box would inflate this local box.
+  const oblique = [-.8,.6,0,0, -.6,-.8,0,0, 0,0,1,0, 7,22,34,1];
+  const input = fixture((d,r) => {
+    delete d.nodes[0].mesh;
+    d.nodes[0].matrix = [.6,.8,0,0, -.8,.6,0,0, 0,0,1,0, 2,3,4,1];
+    delete r[1].contact_points;
+    Object.assign(r[1],{kind:"group",materials:[],local:d.nodes[0].matrix,world:oblique,
+      bounds:[[5.6,20.6,42],[7.8,22.6,42]]});
+    Object.assign(r[0],{world:[...oblique],bounds:r[1].bounds});
+  });
+  const result = branch(...input,"piece");
+  const {rows,doc} = inspectBranch(result,"piece",{piece:null,stud:"piece"});
+  assert.equal(rows.piece.installed_parent,"fixture");
+  assert.deepEqual(rows.piece.installed_world,oblique);
+  assert.deepEqual(rows.piece.bounds,[[-1,0,8],[1,1,8]]);
+  assert.deepEqual(rows.stud.bounds,rows.piece.bounds);
+  assert.deepEqual(doc.materials,[{name:"other"}]);
+  assert.deepEqual(branch(result.glb,result.manifest,"piece"),result);
+});
+
+test("keep an empty mount in a branch but reject selecting it on its own", () => {
+  const input = fixture((d,r) => {
+    d.nodes[2].children.push(d.nodes.length);
+    d.nodes.push({extras:{pcf_id:"idle",pcf_parent:"fixture"}});
+    r.push({...r[2],id:"idle",parent:"fixture",local:[...I]});
+  });
+  const {rows} = inspectBranch(branch(...input,"fixture"),"fixture",{
+    fixture:null,piece:"fixture",twin:"fixture",stud:"piece",idle:"fixture",
+  });
+  assert.ok(!("bounds" in rows.idle));
+  assert.deepEqual(rows.idle.world,I);
+  assert.deepEqual(rows.idle.installed_world,mount);
+  assert.throws(() => branch(...input,"idle"),/mesh|geometry/i);
+});
+
+test("branch rejects bad selections, broken links, stale bounds and corrupt child data", () => {
+  const [glb,m] = assembly();
+  for (const id of [null,undefined,""," ","copy","missing"]) {
+    assert.throws(() => branch(glb,m,id));
+  }
+  assert.throws(() => branch(glb,null,"fixture"),/manifest/);
+  assert.throws(() => branch(glb.slice(0,-4),m,"fixture"),/GLB|BIN/);
+  m.parts[2].bounds[1][2] = 36;
+  assert.throws(() => branch(glb,m,"fixture"),/bounds/);
+  for (const mutate of [
+    d => { d.nodes[3].children = [2]; },
+    (d,r) => { r[3].parent = "stud"; },
+    (d,r) => { r[0].installed_world = I; },
+    (d,r) => { r[0].contact_points = [[1,2]]; },
+    (d,r) => { r[0].contact_points = [[1,NaN,3]]; },
+    (d,r,bin) => { bin.writeFloatLE(NaN,104); },
+    (d,r,bin) => { bin.writeFloatLE(9,112); },
+    (d,r,bin) => { bin.writeUInt16LE(3,178); },
+  ]) assert.throws(() => branch(...fixture(mutate),"piece"));
 });
