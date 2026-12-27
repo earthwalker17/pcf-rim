@@ -715,6 +715,17 @@
       check(!disposed, "Viewer is disposed");
     }
 
+    // Keep decoded buffers private. A selected part keeps its installed
+    // transform even when its branch is hidden or the study plane moves.
+    function proofPart(id, view) {
+      active();
+      check(angles.has(view), "Unknown view direction");
+      check(root.PCFProof?.render && root.PCFProof.measure, "Part drawing is unavailable");
+      const piece = scene.find(part => part.row.id === id);
+      check(piece, "Unknown mesh part");
+      return [piece, camera(...angles.get(view))];
+    }
+
     function pixelsPerMetre() {
       return .89 * zoom * Math.min(width/spanX, height/spanY);
     }
@@ -883,6 +894,14 @@
         if (!state.section) return null;
         check(typeof root.PCFSection?.trace === "function", "Section tracing is unavailable");
         return root.PCFSection.trace(visible, state.section);
+      },
+      span(id, view) {
+        const [part, basis] = proofPart(id, view);
+        return root.PCFProof.measure(part, basis);
+      },
+      proof(id, view, width, height, ppm = null) {
+        const [part, basis] = proofPart(id, view);
+        return root.PCFProof.render(part, basis, width, height, ppm);
       },
       direction, fit, pick, resize,
       orbit(dx, dy) {
