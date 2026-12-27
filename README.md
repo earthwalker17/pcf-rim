@@ -6,7 +6,7 @@ Tools for building, inspecting and exchanging modular, static mechanical models 
 
 [The studio illustration](examples/presentation.py) adds bores, threads, finishes and alignment guides to the public example. The [artwork manifest](assets/manifest.json) includes the render commands and credit.
 
-The public toolkit runs on its own. You can build an assembly, extract one component into a smaller Blender file, edit a single fastener and return it to the original mounting frame. A searchable HTML catalogue links part IDs to installation records. The [offline 3D inspector](docs/inspection.md) can isolate a mesh and save it with its original mounting information.
+The public toolkit runs on its own. You can build an assembly, extract one component into a smaller Blender file, edit a single fastener and return it to the original mounting frame. A searchable HTML catalogue links part IDs to installation records. The [offline 3D inspector](docs/inspection.md) can cut a view through the assembly, draw the intersected surfaces and save whole parts with their original mounting information.
 
 The character study and service bay use this same workflow. Their shape data, renders and source references remain outside the public checkout. See [project status](docs/status.md) for measurements and [distribution scope](NOTICE.md) for the distinction between software and artwork.
 
@@ -35,6 +35,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Validate the hierarchy and installation transforms | [Exchange profile](docs/validation.md) |
 | Check ground contacts and approximate balance | [Support polygon](docs/support.md) |
 | Add UVs and embedded material maps to a display copy | [Portable finishes](docs/surfaces.md) |
+| Draw a cross section and measure its lines without a GPU | [Section tool](docs/inspection.md#look-inside-a-part) |
 | Control memory during offline still production | [Rendering](docs/rendering.md) |
 | Understand the visual evidence and gaps | [Body references](docs/references/body.md) · [Hangar references](docs/references/hangar.md) |
 

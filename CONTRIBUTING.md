@@ -29,6 +29,6 @@ To check [portable material copies](docs/surfaces.md), install the `surface` ext
 
 For the optional [pixel picker](docs/picking.md), run `node tests/pick.test.cjs` and `node tools/pick.cjs examples/cover.lens.json build/cover/front.json build/cover/installed.glb` with Node.js 22 or newer. The cover should report 11 visible IDs.
 
-For the [offline inspector](docs/inspection.md), run `node --test --test-concurrency=1 tests/inspect-render.test.cjs tests/inspect-extract.test.cjs`. Check the actual sample with and without WebGL 2, at desktop and phone widths. A single mesh saved from the viewer should pass the independent installation audit.
+For the [offline inspector](docs/inspection.md), run `node --test --test-concurrency=1 tests/inspect-render.test.cjs tests/inspect-extract.test.cjs tests/inspect-section.test.cjs tests/section.test.cjs`. Check the actual sample with and without WebGL 2, at desktop and phone widths. Compare the Y = 0.62 m [section](docs/inspection.md#look-inside-a-part) against the public example. A single mesh saved from the viewer should pass the independent installation audit.
 
 Include the installed Blender version and platform when reporting an export or rendering problem. Inspect file names and paths for private data before sharing logs.

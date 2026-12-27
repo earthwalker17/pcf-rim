@@ -5,6 +5,7 @@ import hashlib
 import json
 import struct
 import unittest
+import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
 
@@ -16,7 +17,29 @@ class ArtworkTests(unittest.TestCase):
     def test_documented_inspector(self):
         self.check_artwork("inspector.png", "tools/inspect.html")
 
-    def check_artwork(self, filename, source):
+    def test_documented_section(self):
+        row, raw = self.artwork("cover-section.svg", "tools/section.cjs")
+        root = ET.fromstring(raw)
+        namespace = "{http://www.w3.org/2000/svg}"
+        self.assertEqual(root.tag, namespace + "svg")
+        for attr in ("width", "height"):
+            self.assertEqual(int(root.attrib[attr]), row[attr])
+        self.assertEqual(root.attrib["data-axis"], "Y")
+        self.assertEqual(root.attrib["data-level-m"], "0.62")
+        self.assertEqual(root.attrib["data-side"], "1")
+        allowed = {"svg", "title", "desc", "g", "path", "rect", "text"}
+        for node in root.iter():
+            self.assertIn(node.tag, {namespace + tag for tag in allowed})
+            for key, value in node.attrib.items():
+                self.assertFalse(key.startswith("on") or key.endswith("href"))
+                self.assertNotIn("url(", value.lower())
+        layers = [group.attrib["data-part"] for group in root.findall(namespace + "g")]
+        self.assertCountEqual(layers, [
+            "lid.screw.01", "lid.screw.05", "lid.panel", "port.seal", "port.frame",
+        ])
+        self.assertEqual(layers[-1], "lid.panel")
+
+    def artwork(self, filename, source):
         root = Path(__file__).resolve().parents[1]
         assets = root / "assets"
         report = json.loads((assets / "manifest.json").read_text(encoding="utf-8"))
@@ -30,6 +53,10 @@ class ArtworkTests(unittest.TestCase):
         )
         raw = (assets / row["file"]).read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(), row["sha256"])
+        return row, raw
+
+    def check_artwork(self, filename, source):
+        row, raw = self.artwork(filename, source)
         self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n")
         width, height = struct.unpack_from(">II", raw, 16)
         self.assertEqual((width, height), (row["width"], row["height"]))

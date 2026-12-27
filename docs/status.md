@@ -14,6 +14,7 @@ PCF Rim covers static mechanical assemblies. The public example is a small inspe
 | [Identify parts in a still](picking.md) | The orthographic example resolves all eleven cover meshes. The test suite checks projected pixels against independent rays. |
 | [Inspect parts and branches offline](inspection.md) | Select, isolate, hide and restore meshes or a branch. Download one screw, or the panel and all eight shared screws, with their original installation records. The part list and downloads also work with WebGL 2 disabled. |
 | [Add portable finishes](surfaces.md) | The cover example embeds seven RGB textures. All 13 installation records pass readback and the textured GLB passes the independent validator with zero errors and warnings. |
+| [Draw a cross section](inspection.md#look-inside-a-part) | At Y = 0.62 m, five installed cover meshes produce 283 line segments. The SVG and metric JSON use the same surface intersections. A clipped view leaves exported meshes intact. |
 | [Inspect the exported geometry](validation.md) | The reader checks identifiers, placement, bounds, materials and parent links. A separate Khronos check reported zero errors or warnings on the four sample exports. |
 
 The [inspection-cover illustration](../assets/manifest.json) uses the same sample with presentation geometry and lighting. Its display-only additions are documented in [the render script](../examples/presentation.py).

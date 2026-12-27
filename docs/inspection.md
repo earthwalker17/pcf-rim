@@ -26,6 +26,30 @@ Search for `lid.screw.02` or click the screw in the view. To see its head shape,
 
 The camera looks at the front from glTF +Z. Left is the assembly’s +X side. The model and its installation frames stay fixed. Lighting is an inspection aid. The viewer uses a metallic-roughness approximation and emission, with a selection highlight separate from the material colour. WebGL 2 is needed for the 3D surface. The part list and paired export can also work with rendering disabled.
 
+## Look inside a part
+
+1. In the installed example, choose **Show all**, select `lid.panel` and click **Section**. Choose **Y** and type `0.62` metres. Reverse the side until the control shows **Y ≥**.
+2. Orbit the view. The removed side is also excluded from picking, so you can click an exposed surface. Use the slider to follow a seam, or **Centre** to move the plane through the selected mesh's bounding box. This uses the combined bounds when the selection is hidden or empty.
+3. Choose **Draw section**. The drawing shows intersections with visible meshes only. Use the part menu to highlight a line set, then **Inspect part** to find that mesh in the assembly. **Enlarge** lets you pan across the drawing by scrolling. Download SVG for layout work and JSON for measurements. This part of the tool also works without WebGL.
+4. Click **Section** again to remove the plane. Model exports always contain whole parts. A section never changes the source or the mounting records.
+
+![Section through the cover, two screws, seal and frame, with the panel highlighted in orange](../assets/cover-section.svg)
+
+### Repeat a section from the command line
+
+Node.js 22 or newer can write the same files to a new directory. Run these commands from the repository root after building the example.
+
+```sh
+node tools/section.cjs build/cover/installed.glb build/cut --axis Y --at 0.62 --keep high --highlight lid.panel
+node tools/section.cjs build/cover/installed.glb build/screw --axis X --branch lid --through lid.screw.02
+```
+
+The first drawing highlights the panel among five cut parts. The second keeps the panel assembly at its installed origin and centres the plane on screw 02. The `--through` command and **Centre** button both use the full precision of the bounds midpoint. Intermediate slider steps are rounded to ten significant digits. Pick `--at` for an explicit plane, including negative levels. The default `--keep low` retains smaller coordinates. The observer looks in from the removed side. A named `--highlight` must have lines at that level.
+
+Both tools use the open file's glTF scene coordinates in metres, Y up. A module saved at its own origin has a different frame from the installed assembly. In `section.json`, `axis` is 0, 1 or 2 for X, Y or Z, `level` is the cutting coordinate and `side` is −1 for low or +1 for high. Each entry in `parts` contains an ID and segments `[u1, v1, u2, v2]` along the signed `right` and `up` axes. These coordinates use the file origin. The SVG ticks are relative to the centre identified in its footer. Full-precision grid origins are stored as `data-origin-u` and `data-origin-v`.
+
+The section follows triangle surfaces. It adds no caps and may contain gaps or coincident lines. A point contact has no length and is omitted. Shared interior edges on a coplanar patch are suppressed. The drawing limit is 65,536 segments, including pending edges. Isolate a smaller branch when needed.
+
 ## Save and verify
 
 With the part selected, use **Save part** to save the GLB and JSON separately. For the example below, place the downloads together under `build`. If the browser adds duplicate-name suffixes, give them the same stem first.
@@ -40,7 +64,7 @@ Load the new pair in the viewer or open the GLB in a modelling tool. The extract
 ## Export the panel with all eight screws
 
 1. Open the two `installed` files and select `lid.screw.02`. Expand **Subassembly** in the details panel.
-2. Choose `lid` in the list of ancestors. **Isolate branch** displays nine meshes and limits the list to those parts. Turn off **Visible only** to browse the hidden items. **Hide branch** removes the panel and screws from view. Click **Show all** to inspect the complete cover again.
+2. Choose `lid` in the list of ancestors. **Isolate branch** displays nine meshes and limits the list to those parts. Turn off **Visible only** to browse the hidden items. Choose **Show all**, then **Hide branch** to remove the panel and screws and expose the base. Click **Show all** to inspect the complete cover again.
 3. Use **Save branch** to download `branch-lid.glb` and `branch-lid.json`. Open the pair in a second inspector. The mounting group and all nine mesh nodes are present. The eight screws still share one mesh.
 4. To verify the exported branch against the original, put it in `build` and run the following command.
 
@@ -64,7 +88,7 @@ The viewer is scoped to PCF files. It does not retrieve external buffers or text
 Use Node.js 22 or newer. The synthetic cases are independent of the example and require no package installation.
 
 ```sh
-node --test --test-concurrency=1 tests/inspect-render.test.cjs tests/inspect-extract.test.cjs
+node --test --test-concurrency=1 tests/inspect-render.test.cjs tests/inspect-extract.test.cjs tests/inspect-section.test.cjs tests/section.test.cjs
 ```
 
-The tests cover transforms, instances, depth picking, material and geometry checks, single-part and branch exports, invalid input, and renderer lifecycle. To check actual shader compilation and download behaviour, run the inspection cover walkthrough in a browser as well.
+The tests cover transforms, instances, depth picking on both sides of a plane, section lines and files, material and geometry checks, single-part and branch exports, invalid input, and renderer lifecycle. To check actual shader compilation and download behaviour, run the inspection cover walkthrough in a browser as well.

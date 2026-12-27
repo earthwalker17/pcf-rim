@@ -28,6 +28,20 @@
       "sha256": "6f201f70f0d5c88cfcb32d71e5ee2b377fc062e61e9949043af81820a11ae6bb",
       "render": "python tools/run_blender.py blender/assembly_cli.py --sample build/cover",
       "capture": "Open tools/inspect.html offline at 1180 x 800. Load installed.glb and installed.json, select lid.screw.02 and capture the default oblique view."
+    },
+    {
+      "file": "cover-section.svg",
+      "title": "Inspection cover at 0.62 metres, with the panel highlighted",
+      "creator": "PCF Rim contributors",
+      "license": "CC-BY-NC-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+      "source": "../tools/section.cjs",
+      "basis": "Five parts from the installed public example. The drawing contains only text and geometric elements.",
+      "width": 1440,
+      "height": 1000,
+      "sha256": "9d7248535b7d0571bebe4dc1ceb812ad9c8b6ca9e3d955ae6bf6a7e4ea559167",
+      "render": "python tools/run_blender.py blender/assembly_cli.py --sample build/cover",
+      "draw": "node tools/section.cjs build/cover/installed.glb build/cut --axis Y --at 0.62 --keep high --highlight lid.panel"
     }
   ]
 }
