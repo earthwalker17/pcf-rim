@@ -1,6 +1,6 @@
 # Edit a component in a small Blender file
 
-Use Blender 4.5 LTS and the [background launcher](../tools/run_blender.py). Work from a trusted, installed PCF assembly you have permission to edit. Both extraction and partitioning load the assembly once and create a standalone `.blend` for each requested ID. Installation transfers one local mesh into a new copy of that exact assembly.
+Use Blender 4.5 LTS and the [background launcher](../tools/run_blender.py). Work from a trusted, installed PCF assembly you have permission to edit. Both extraction and partitioning load the assembly once and create a standalone `.blend` for each requested ID. The install command transfers one local mesh into a new copy of that exact assembly. To [merge several edits](merge.md) from the same revision or reuse them in a scene with lighting, run the separate merge command.
 
 Keep the original file unchanged. The component records its SHA-256 digest, root ID and format version. A byte-for-byte copy of the original works. Saving a new revision changes the digest, even if the revision only changes a note. Extract again from that revision before editing. The digest catches mix-ups and stale files. It cannot authenticate an untrusted file.
 

@@ -1,0 +1,83 @@
+<!-- SPDX-License-Identifier: MIT -->
+
+# Install several edits together
+
+Use [merge_edits.py](../blender/merge_edits.py) when two or more edits were
+made independently from the same installation. It also accepts a single
+edit. The optional `--onto` argument applies those edits to a compatible
+copy with its own materials, lights and cameras.
+
+## Edit two screws in separate files
+
+Begin with the [public cover](quickstart.md) and keep its
+`access-cover.blend` unchanged. Run the following command from the checkout
+root with fresh filenames.
+
+```sh
+python tools/run_blender.py blender/component_cli.py extract build/cover/access-cover.blend --root lid.screw.02 build/second.blend --root lid.screw.05 build/fifth.blend
+```
+
+Open the two component files one at a time. In each file, choose the
+screw and use Edit Mode to change the head geometry. For a visible test
+select all vertices and scale slightly along local Y. Use a different
+scale in each file. Return to Object Mode before saving. Keep the object
+transform, origin, mounting empties, slot names and slot order intact.
+
+```sh
+python tools/run_blender.py blender/merge_edits.py build/cover/access-cover.blend --edit build/second.blend lid.screw.02 --edit build/fifth.blend lid.screw.05 --out build/two-changes.blend
+```
+
+The result has two independent screw meshes. The other six screws still
+share one mesh. To re-export a placement manifest and inspect the assembly
+outside Blender, run this command. Open the resulting GLB and JSON in the
+[offline inspector](inspection.md).
+
+```sh
+python tools/run_blender.py blender/assembly_cli.py --open build/two-changes.blend --export build/two-changes.glb
+```
+
+## Reuse the changes under different lighting
+
+For a self-contained test, save a copy of the original `access-cover.blend`
+as `build/studio.blend`. In the studio file, change the roughness or colour
+of an existing material, keep its name, and add a camera and an area light.
+Save in Object Mode.
+
+```sh
+python tools/run_blender.py blender/merge_edits.py build/cover/access-cover.blend --edit build/second.blend lid.screw.02 --edit build/fifth.blend lid.screw.05 --onto build/studio.blend --out build/studio-revised.blend
+```
+
+The first positional file always identifies the original assembly used for
+extraction. The destination supplies the installation hierarchy and local
+material datablocks. The tool checks each selected object's original
+geometry, the geometry of its mesh ancestors, its ancestor chain, mounting
+transforms and slot names. Other scene objects may differ. Consequently a
+change elsewhere on the destination need not be lost.
+
+## Declare all geometry changes
+
+- Supply one `--edit FILE ID` per changed mesh. You may name the same file
+  more than once when it contains several edits. Use a unique ID for each.
+  Both extracted branches and [partitioned regions](components.md) work.
+- Overlapping branches can contain unchanged copies of a neighbour. Change
+  that neighbour in at most one file and declare the change there. Make each
+  selected mesh single-user before editing linked geometry.
+- Transfer covers local mesh geometry and per-face material assignments.
+  A change only to a preview shader, custom normals, smoothing or UVs does
+  not qualify as a declared geometry change. Preserve the original parts
+  and sharing of unedited neighbours.
+- Installation requires the exact extraction source and a fresh output
+  filename. The script stages individual meshes without component materials,
+  opens one assembly at a time and verifies a saved copy before publishing
+  it. Leave room for the temporary files and a complete output copy.
+- The [static component restrictions](components.md#checks-and-limits) apply.
+  Use trusted, self-contained files. Inspect the changed seams and nearby
+  clearances. The merge checks data consistency and cannot approve a fit.
+
+The [integration test](../tests/blender_merge_smoke.py) creates the edits
+from scratch. It exercises independent and overlapping branches, multiple
+edits in a region, a separate destination and rejection of unrelated changes.
+
+```sh
+python tools/run_blender.py --threads 1 tests/blender_merge_smoke.py
+```

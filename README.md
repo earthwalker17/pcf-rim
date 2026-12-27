@@ -28,8 +28,9 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Partition the model and rebuild it from the modules | [Self-contained GLB kit](docs/kit.md) |
 | Remove branches or omit inferred geometry for a GLB reader | [Partial assemblies](docs/subsets.md) |
 | Edit one mesh on a low-memory workstation | [Lightweight native components](docs/components.md) |
+| Bring several edits into a working copy or a lit scene | [Merge mesh edits](docs/merge.md) |
 | Search parts, mounting frames and evidence offline | [Parts catalogue](docs/catalog.md) |
-| Open a module, inspect its surfaces and save a single part | [Offline 3D inspector](docs/inspection.md) |
+| Inspect surfaces and save a single part or a complete branch | [Offline 3D inspector](docs/inspection.md) |
 | Identify a visible part at a pixel in a still | [Static view picker](docs/picking.md) |
 | Validate the hierarchy and installation transforms | [Exchange profile](docs/validation.md) |
 | Check ground contacts and approximate balance | [Support polygon](docs/support.md) |
