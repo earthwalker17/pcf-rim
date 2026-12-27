@@ -27,6 +27,11 @@
     "Tap to select · Drag to orbit · Two fingers to pan or zoom": "轻点选中 · 拖动环绕 · 双指平移或缩放",
     "Parts": "零件", "Details": "详情", "Search ID, material or source": "查找 ID、材质或来源",
     "Search parts": "查找零件", "No matching parts.": "未找到匹配零件。", "Clear selection": "取消选择",
+    "Subassembly": "子装配", "Subassembly root": "选择子装配根节点", "Save branch": "下载分支",
+    "Isolate branch": "仅看分支", "Hide branch": "隐藏分支", "Show branch": "显示分支",
+    "Download the branch as GLB": "下载分支 GLB", "Download the branch as JSON": "下载分支 JSON",
+    "Includes all descendants in this file, even hidden parts.": "包含当前文件内的所有下级零件，也包括已经隐藏的零件。",
+    "Could not save this branch.": "无法下载这个分支。",
     "Isolate": "仅看此件", "Hide": "隐藏", "Show": "显示", "Catalogue": "目录",
     "Select a part in the list or the view to inspect it.": "从列表或视图中选择一个零件，查看详情。",
     "glTF coordinates in metres, Y up": "glTF 坐标，单位为米，Y 轴向上",
@@ -104,6 +109,45 @@
   canvas.addEventListener("webglcontextrestored", resize);
   window.addEventListener("pagehide", event => { if (!event.persisted) viewer.dispose(); });
 
+  const choice = $("branch-choice");
+  let members = [];
+  function branchButton() {
+    const off = members.every(id => hidden.has(id));
+    $("branch-hide").textContent = t(off ? "Show branch" : "Hide branch");
+  }
+  function branch() {
+    members = choice.value ? viewer.members(choice.value) : [];
+    $("branch-name").textContent = choice.value;
+    $("branch-name").title = choice.title = choice.value;
+    branchButton();
+  }
+  choice.onchange = branch;
+  $("branch").ontoggle = () => {
+    if ($("branch").open && !$("branch").hidden) $("branch").scrollIntoView({block:"nearest"});
+  };
+  function branchChoices() {
+    const entries = selected ? viewer.branches(selected) : [];
+    const previous = choice.value;
+    $("branch").hidden = !entries.length;
+    $("branch-files").hidden = !current.manifest;
+    choice.replaceChildren();
+    for (const {id,count} of entries) {
+      const unit = chinese ? "件" : count === 1 ? "part" : "parts";
+      const text = integer.format(count) + " " + unit + " · " + id;
+      const option = add(choice, "option", text);
+      option.value = id;
+      if (id === previous) option.selected = true;
+    }
+    branch();
+  }
+  function visibility(id) {
+    const el = current.index.get(id).button;
+    const muted = hidden.has(id);
+    el.classList.toggle("muted", muted);
+    el.title = id + (muted ? " · " + t("Hidden") : "");
+    el.setAttribute("aria-label", el.title);
+  }
+
   function draw(fit = false) {
     const count = only ? 1 : current.index.size - hidden.size;
     viewer.show({selected, only, hidden: [...hidden], finish, mark});
@@ -116,12 +160,8 @@
     for (const el of all("[data-restore]")) el.disabled = !only && !hidden.size;
     press($("isolate"), only);
     $("hide").textContent = t(hidden.has(selected) ? "Show" : "Hide");
-    if (selected) {
-      const el = current.index.get(selected).button;
-      el.classList.toggle("muted", hidden.has(selected));
-      el.title = selected + (hidden.has(selected) ? " · " + t("Hidden") : "");
-      el.setAttribute("aria-label", el.title);
-    }
+    if (selected) visibility(selected);
+    branchButton();
   }
 
   function metres(number) {
@@ -141,6 +181,7 @@
     if (!$("catalog").hidden) $("catalog").href = unit.catalog + "#part=" + encodeURIComponent(selected);
     $("exports").hidden = !selected || !current.manifest;
     $("pair").hidden = !!library || !!current.manifest;
+    branchChoices();
     const facts = $("facts");
     facts.replaceChildren();
     function field(name, value) {
@@ -264,17 +305,30 @@
     only = !only;
     draw(true);
   };
-  for (const button of all("[data-restore]")) button.onclick = () => {
-    for (const id of hidden) {
-      const el = current.index.get(id).button;
-      el.classList.remove("muted");
-      el.title = id;
-      el.setAttribute("aria-label", id);
-    }
-    hidden.clear();
+  function applyVisibility(next) {
     only = false;
+    for (const id of current.index.keys()) {
+      if (hidden.has(id) === next.has(id)) continue;
+      if (next.has(id)) hidden.add(id);
+      else hidden.delete(id);
+      visibility(id);
+    }
     draw(true);
+  }
+  $("branch-only").onclick = () => {
+    const keep = new Set(members);
+    applyVisibility(new Set([...current.index.keys()].filter(id => !keep.has(id))));
   };
+  $("branch-hide").onclick = () => {
+    const next = new Set(hidden);
+    const show = members.every(id => hidden.has(id));
+    for (const id of members) {
+      if (show) next.delete(id);
+      else next.add(id);
+    }
+    applyVisibility(next);
+  };
+  for (const button of all("[data-restore]")) button.onclick = () => applyVisibility(new Set());
   $("mark").onclick = () => { mark = !mark; press($("mark"), mark); draw(); };
   for (const button of all("[data-finish]")) button.onclick = () => {
     finish = button.dataset.finish;
@@ -360,7 +414,8 @@
     event.preventDefault();
   };
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && selected && event.target !== query && event.target !== $("unit")) {
+    if (event.key === "Escape" && selected && event.target !== query &&
+        event.target !== $("unit") && event.target !== choice) {
       select(null);
     }
   });
@@ -379,7 +434,7 @@
     return rows.every(r => parts.get(r.id)?.kind === "part") ? parts : null;
   }
 
-  // This precheck enables the download controls. PCFExtract.one does the
+  // This precheck enables the download controls. PCFExtract does the
   // authoritative validation of geometry, hierarchy and installation records.
   function pair(manifest) {
     let parts;
@@ -392,16 +447,23 @@
     current.manifest = parts ? manifest : null;
     cached = null;
   }
-  function save(format) {
+  function save(format, subtree = false) {
+    const id = subtree ? choice.value : selected;
+    const mode = subtree ? "branch" : "one";
     try {
       notice("");
-      cached ||= globalThis.PCFExtract.one(current.bytes, current.manifest, selected);
+      // Keep only one export in memory. A selection can itself be the root
+      // of a larger branch, so its ID alone cannot identify a cached pair.
+      if (cached?.mode !== mode || cached.id !== id) {
+        cached = null;
+        cached = {mode, id, ...globalThis.PCFExtract[mode](current.bytes, current.manifest, id)};
+      }
       const json = format === "json";
       const file = new Blob([json ? JSON.stringify(cached.manifest, null, 2) + "\n" : cached.glb],
         {type: json ? "application/json" : "model/gltf-binary"});
       const link = document.createElement("a");
       link.href = URL.createObjectURL(file);
-      link.download = "part-" + selected.replace(/[^A-Za-z0-9_.-]+/g, "_").slice(0,160) + "." + format;
+      link.download = (subtree ? "branch-" : "part-") + id.replace(/[^A-Za-z0-9_.-]+/g, "_").slice(0,160) + "." + format;
       document.body.append(link);
       try { link.click(); }
       finally {
@@ -409,11 +471,13 @@
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       }
     } catch (error) {
-      notice("Could not save this part.", error);
+      notice(subtree ? "Could not save this branch." : "Could not save this part.", error);
     }
   }
   $("part-glb").onclick = () => save("glb");
   $("part-json").onclick = () => save("json");
+  $("branch-glb").onclick = () => save("glb", true);
+  $("branch-json").onclick = () => save("json", true);
 
   function open(bytes, manifest, title, unit, part) {
     const rows = viewer.load(bytes);
@@ -442,6 +506,8 @@
     }
     current = {bytes, manifest: null, title, unit, rows, index, total};
     if (manifest !== undefined) pair(manifest);
+    choice.replaceChildren();
+    $("branch").open = false;
     pointers.clear();
     tap = selected = null;
     hidden.clear();

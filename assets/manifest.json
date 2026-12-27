@@ -25,7 +25,7 @@
       "basis": "The PCF user interface and the public inspection cover. No external design or reference assets.",
       "width": 1180,
       "height": 800,
-      "sha256": "23e2693397d8f847263660a8d06e7b212336053f690c0acca00a49819a81413e",
+      "sha256": "6f201f70f0d5c88cfcb32d71e5ee2b377fc062e61e9949043af81820a11ae6bb",
       "render": "python tools/run_blender.py blender/assembly_cli.py --sample build/cover",
       "capture": "Open tools/inspect.html offline at 1180 x 800. Load installed.glb and installed.json, select lid.screw.02 and capture the default oblique view."
     }

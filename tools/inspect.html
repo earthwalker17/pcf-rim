@@ -172,6 +172,23 @@
           <p data-ui>Add the matching JSON to save individual parts.</p>
           <button type="button" id="attach" data-ui>Add JSON</button>
         </div>
+        <details id="branch" hidden>
+          <summary><span data-ui>Subassembly</span><span id="branch-name" dir="auto"></span></summary>
+          <select id="branch-choice" aria-label="Subassembly root"></select>
+          <div id="branch-actions" class="row">
+            <button type="button" id="branch-only" data-ui>Isolate branch</button>
+            <button type="button" id="branch-hide" data-ui>Hide branch</button>
+            <button type="button" data-restore data-ui>Show all</button>
+          </div>
+          <div id="branch-files" hidden>
+            <div class="row">
+              <span data-ui>Save branch</span>
+              <button type="button" id="branch-glb" title="Download the branch as GLB">↓ GLB</button>
+              <button type="button" id="branch-json" title="Download the branch as JSON">↓ JSON</button>
+            </div>
+            <p data-ui>Includes all descendants in this file, even hidden parts.</p>
+          </div>
+        </details>
         <table id="bounds">
           <thead><tr>
             <th title="glTF coordinates in metres, Y up">glTF · m</th>

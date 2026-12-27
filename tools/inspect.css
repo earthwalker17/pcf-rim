@@ -215,10 +215,21 @@ dd { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-n
 #bounds thead th { padding: 4px 0; }
 #bounds tbody tr:first-child th, #bounds tbody tr:first-child td { padding-top: 6px; }
 #pair { margin-top: 11px; }
-#exports .row { gap: 8px; }
-#exports span { font-size: 13px; color: var(--dim); margin-right: auto; }
-#exports button, #pair button { color: var(--ice); background: #1b3546; border-color: #426278; flex: none; }
-#exports button:hover, #pair button:hover { background: #254c60; }
+#branch { margin-top: 12px; border-block: 1px solid #2a4253; padding: 0 2px; }
+#branch summary { cursor: pointer; padding: 9px 0; font-size: 13px; color: var(--ice); }
+#branch-name { float: right; max-width: 55%; color: var(--dim); font: 12px/19px var(--mono);
+  text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+#branch-choice { width: 100%; min-width: 0; text-overflow: ellipsis; font: 13px var(--mono); }
+#branch-actions.row { margin: 8px 0; gap: 5px; flex-wrap: wrap; }
+#branch-actions button { padding: 5px; font-size: 12px; flex: 1 1 auto; }
+#branch-files p { font-size: 12px; color: var(--dim); margin: 4px 0 9px; }
+#branch-files .row, #exports .row { gap: 8px; }
+.no-webgl #branch-actions { display: none; }
+.no-webgl #branch-files { margin-top: 9px; }
+.no-webgl #branch-choice { margin-bottom: 6px; }
+#branch-files span, #exports span { font-size: 13px; color: var(--dim); margin-right: auto; }
+#branch-files button, #exports button, #pair button { color: var(--ice); background: #1b3546; border-color: #426278; flex: none; }
+#branch-files button:hover, #exports button:hover, #pair button:hover { background: #254c60; }
 @media (pointer: coarse) {
   .mouse { display: none; }
   .touch { display: inline; }
