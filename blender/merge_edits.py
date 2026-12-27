@@ -1,0 +1,338 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Merge declared local mesh edits into a fresh copy of a static assembly.
+
+Run in a fresh background process with tools/run_blender.py. All components
+must come from the same unmodified source file. The optional destination
+scene supplies its own material datablocks and any surrounding environment.
+"""
+
+import argparse
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import NamedTuple
+
+import bpy
+from mathutils import Matrix
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import component_cli as component  # noqa: E402
+from pcf_blend.assembly import ID_RE, flatten  # noqa: E402
+
+
+class _Revision(NamedTuple):
+    """Plain Python records only. No Blender handles survive a file change."""
+
+    root: str
+    cuts: list
+    records: dict
+    sharing: set
+    payloads: dict
+
+
+def _requests(source, destination, requests):
+    groups, ordered = {}, []
+    seen = set()
+    for request in requests:
+        if not isinstance(request, (tuple, list)) or len(request) != 2:
+            raise ValueError("Expected one component path and mesh ID per edit")
+        path, uid = request
+        if not isinstance(uid, str) or not ID_RE.fullmatch(uid):
+            raise ValueError(f"Invalid mesh ID: {uid!r}")
+        if uid in seen:
+            raise ValueError(f"Duplicate mesh ID: {uid}")
+        seen.add(uid)
+        path = component._path(path)
+        if path in (source, destination):
+            raise ValueError("Use separate assembly and component files")
+        groups.setdefault(path, []).append(uid)
+        ordered.append(uid)
+    if not ordered:
+        raise ValueError("Declare at least one mesh edit")
+    return groups, ordered
+
+
+def _sharing(parts, keys):
+    groups = {}
+    for uid in keys:
+        obj = parts[uid]
+        if obj.type == "MESH":
+            groups.setdefault(obj.data, set()).add(uid)
+    return {frozenset(group) for group in groups.values() if len(group) > 1}
+
+
+def _stage(path, selected, digest, folder):
+    """Read one component once. Only isolated, material-free meshes cross scenes."""
+    parts = component._open(path)
+    scene = bpy.context.scene
+    if (
+        scene.get(component.FORMAT) not in (component.VERSION, component.PARTITION_VERSION)
+        or scene.get(component.SOURCE) != digest
+    ):
+        raise ValueError("Component was not extracted from this exact source file")
+    root = scene.get(component.ROOT)
+    branch, anchors = component._branch(parts, root)
+    cuts = component._read_cuts(scene, digest, root, branch, anchors)
+    if (
+        set(parts) != branch | anchors
+        or len(bpy.data.objects) != len(parts)
+        or any(bool(o.get(component.ANCHOR)) != (key in anchors) for key, o in parts.items())
+        or any(parts[key].type != "EMPTY" for key in anchors)
+    ):
+        raise ValueError("Expected exactly one component and its empty anchors")
+    component._check(parts, parts)
+    users = Counter(obj.data for obj in parts.values() if obj.type == "MESH")
+    payloads = {}
+    for number, uid in enumerate(selected):
+        if uid not in branch or parts[uid].type != "MESH":
+            raise ValueError(f"Expected an owned mesh ID in this component: {uid}")
+        mesh = parts[uid].data
+        if users[mesh] != 1:
+            raise ValueError(f"Make {uid} single-user before editing it")
+        if mesh.validate(verbose=False, clean_customdata=False):
+            raise ValueError(f"Invalid edited mesh: {uid}")
+        indices = component._values(mesh.polygons, "material_index")
+        if min(indices) < 0 or max(indices) >= len(mesh.materials):
+            raise ValueError(f"Invalid face material on {uid}")
+        payloads[uid] = folder / f"geometry-{number}.blend", indices
+
+    # Clearing slots resets face indices. Capture the complete branch first,
+    # including parts declared in an overlapping but independent component.
+    records = component._records(parts, branch, anchors)
+    sharing = _sharing(parts, branch.difference(selected))
+    meshes = {parts[uid].data for uid in selected}
+    for mesh in meshes:
+        mesh.materials.clear()
+    if any(meshes.intersection(refs) for refs in bpy.data.user_map().values()):
+        raise ValueError("An edited mesh carries an additional data-block reference")
+    folder.mkdir()
+    for uid, (staged, _) in payloads.items():
+        bpy.data.libraries.write(str(staged), {parts[uid].data}, compress=False)
+    return _Revision(root, cuts, records, sharing, payloads)
+
+
+def _source(parts, revisions):
+    """Compare every component with the pristine assembly before replacing anything."""
+    if component.ROOT in bpy.context.scene:
+        raise ValueError("Expected a full source assembly")
+    plans = [component._branch(parts, r.root, r.cuts) for r in revisions]
+    affected = set().union(*(branch | anchors for branch, anchors in plans))
+    component._check(parts, affected)
+    chain = set()
+    for revision, (branch, anchors) in zip(revisions, plans, strict=True):
+        expected = component._records(parts, branch, anchors)
+        if expected.keys() != revision.records.keys():
+            raise ValueError(f"Changed branch membership: {revision.root}")
+        untouched = revision.records.copy()
+        for uid in revision.payloads:
+            if uid not in branch:
+                raise ValueError(f"Mesh outside original region: {uid}")
+            component._compare(uid, {uid: expected[uid]}, {uid: revision.records[uid]})
+            untouched[uid] = expected[uid]
+            key = uid
+            while key and key not in chain:
+                chain.add(key)
+                key = parts[key]["pcf_parent"]
+        component._compare(None, expected, untouched)
+        if revision.sharing != _sharing(parts, branch.difference(revision.payloads)):
+            raise ValueError(f"Undeclared change to mesh sharing: {revision.root}")
+    # A mesh ancestor that was only an empty anchor in a component must be
+    # checked with its real geometry in the enhanced destination.
+    return component._records(parts, chain, set())
+
+
+def _check_destination(parts, expected):
+    """Only the affected chain has to match. Keep destination shader dependencies local."""
+    if component.ROOT in bpy.context.scene:
+        raise ValueError("Expected a full destination assembly")
+    missing = expected.keys() - parts.keys()
+    if missing:
+        raise ValueError(f"Missing destination ID: {min(missing)}")
+    chain = {uid: parts[uid] for uid in expected}
+    component._hierarchy(chain)
+    identity = flatten(Matrix.Identity(4))
+    for uid, obj in chain.items():
+        # The target can use existing shader groups and coordinate references.
+        # No target material or node tree is appended from another file.
+        component._static(obj)
+        if (
+            obj.type not in {"MESH", "EMPTY"}
+            or obj.constraints
+            or obj.modifiers
+            or obj.vertex_groups
+            or obj.instance_type != "NONE"
+            or obj.parent_type != "OBJECT"
+            or not component._matches(flatten(obj.matrix_parent_inverse), identity)
+            or not component._matches(flatten(obj.matrix_local), obj.get("pcf_mount", ()))
+            or abs(obj.matrix_local.determinant()) < 1e-12
+            or any(slot.link != "DATA" for slot in obj.material_slots)
+        ):
+            raise ValueError(f"Invalid destination shape or installation frame: {uid}")
+    component._compare(None, expected, component._records(chain, set(chain), set()))
+
+
+def _replace(obj, staged, indices, expected, shared):
+    uid = obj["pcf_id"]
+    old, original_name = obj.data, obj.data.name
+    with bpy.data.libraries.load(str(staged), link=False) as (available, requested):
+        if (
+            len(available.meshes) != 1
+            or available.materials
+            or available.objects
+            or available.texts
+        ):
+            raise ValueError("Expected exactly one isolated mesh")
+        requested.meshes = list(available.meshes)
+    incoming = requested.meshes[0]
+    if incoming is None or incoming.library or incoming.materials:
+        raise ValueError(f"Could not append isolated geometry: {uid}")
+    # A local copy drops Blender's weak pointer to the temporary library.
+    new = incoming.copy()
+    bpy.data.meshes.remove(incoming, do_unlink=False)
+    if new.library_weak_reference is not None:
+        raise ValueError(f"Temporary reference on installed mesh: {uid}")
+    for material in old.materials:
+        new.materials.append(material)
+    new.polygons.foreach_set("material_index", indices)
+    new.update()
+    if tuple(new.materials) != tuple(old.materials) or component._geometry(new) != expected:
+        raise ValueError(f"Geometry or materials changed in transit: {uid}")
+    obj.data = new
+    if old.users:
+        new.name = f"{uid}.edit"
+    else:
+        bpy.data.meshes.remove(old, do_unlink=False)
+        new.name = original_name
+    if shared:
+        obj["pcf_unique"] = True
+
+
+def _inventory(edited):
+    """Protect unrelated geometry, links, object names and the active scene context."""
+    scene = bpy.context.scene
+    objects, shapes = {}, {}
+    for obj in scene.objects:
+        uid = obj.get("pcf_id")
+        data_name = obj.data.name if obj.data else None
+        shape, slots = None, None
+        if obj.type == "MESH":
+            slots = tuple(
+                slot.material.name if slot.material else None for slot in obj.material_slots
+            )
+            if uid in edited:
+                data_name = None
+            else:
+                if obj.data not in shapes:
+                    shapes[obj.data] = component._geometry(obj.data)
+                shape = shapes[obj.data]
+        objects[obj.name] = (
+            uid,
+            obj.type,
+            obj.parent.name if obj.parent else None,
+            data_name,
+            slots,
+            shape,
+        )
+    return (
+        scene.name,
+        scene.camera.name if scene.camera else None,
+        scene.world.name if scene.world else None,
+        objects,
+    )
+
+
+def _install(parts, revisions, chain, selected):
+    before = _inventory(selected)
+    shared = {uid for uid in selected if parts[uid].data.users > 1}
+    for revision in revisions:
+        for uid, (staged, indices) in revision.payloads.items():
+            shape = revision.records[uid][2]
+            _replace(parts[uid], staged, indices, shape[1], uid in shared)
+            parent, mount, _ = chain[uid]
+            chain[uid] = parent, mount, shape
+    bpy.context.view_layer.update()
+    return before
+
+
+def _verify(ready, before, chain, selected):
+    parts = component._open(ready)
+    _check_destination(parts, chain)
+    if _inventory(selected) != before:
+        raise ValueError("Unrelated geometry, names, links or scene context changed")
+    users = Counter(o.data for o in bpy.data.objects if o.type == "MESH")
+    for uid in selected:
+        mesh = parts[uid].data
+        if users[mesh] != 1 or mesh.library_weak_reference is not None:
+            raise ValueError(f"Expected one independent local mesh: {uid}")
+    return sum(obj.type == "MESH" for obj in parts.values())
+
+
+def merge(source, requests, output, *, onto=None):
+    """Install a list of (component file, mesh ID) edits into one new .blend.
+
+    Every changed mesh must be declared in its own component. Different files
+    may contain the same unedited neighbours. An optional enhanced scene must
+    match the source geometry, slot names and placements on each edited chain.
+    """
+    if not bpy.app.background:
+        raise RuntimeError("Use a fresh background Blender process")
+    source = component._path(source)
+    output = component._path(output, output=True)
+    destination = source if onto is None else component._path(onto)
+    groups, ordered = _requests(source, destination, requests)
+    selected = set(ordered)
+    digest = component._digest(source)
+    with TemporaryDirectory(prefix="pcf-merge-") as tmp:
+        folder = Path(tmp)
+        revisions = [
+            _stage(path, ids, digest, folder / f"component-{i}")
+            for i, (path, ids) in enumerate(groups.items())
+        ]
+        if component._digest(source) != digest:
+            raise ValueError("The source changed during staging")
+        parts = component._open(source, layout=source == destination)
+        chain = _source(parts, revisions)
+        if destination != source:
+            del parts
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            parts = component._open(destination, layout=True)
+            _check_destination(parts, chain)
+        before = _install(parts, revisions, chain, selected)
+        del parts, revisions
+        ready = folder / "working-copy.blend"
+        component._save(ready)
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        count = _verify(ready, before, chain, selected)
+        component._publish(ready, output)
+    return {
+        "edited_ids": ordered,
+        "edit_count": len(ordered),
+        "component_count": len(groups),
+        "part_count": count,
+        "onto": onto is not None,
+    }
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path, help="original installed assembly")
+    parser.add_argument(
+        "--edit",
+        action="append",
+        required=True,
+        nargs=2,
+        metavar=("COMPONENT", "ID"),
+        help="declare one changed mesh in an extracted branch or partition (repeatable)",
+    )
+    parser.add_argument("--out", required=True, type=Path, help="new working copy")
+    parser.add_argument("--onto", type=Path, help="compatible destination scene")
+    args = parser.parse_args(argv)
+    report = merge(args.source, args.edit, args.out, onto=args.onto)
+    print("PCF_MERGE", json.dumps(report))
+    return report
+
+
+if __name__ == "__main__":
+    main(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
