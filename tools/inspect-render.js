@@ -238,21 +238,29 @@
     uniform mat3 uNormal, uAxes;
     uniform vec3 uCenter, uScale;
     uniform vec2 uPan;
+    uniform vec4 uSection;
     out vec3 normalView, pointView;
+    out float sectionDistance;
     void main() {
       normalView = uAxes * uNormal * aNormal;
-      pointView = uAxes * ((uModel * vec4(aPosition, 1.)).xyz - uCenter);
+      vec3 world = (uModel * vec4(aPosition, 1.)).xyz;
+      sectionDistance = dot(uSection.xyz, world) + uSection.w;
+      pointView = uAxes * (world - uCenter);
       gl_Position = vec4(pointView * uScale + vec3(uPan, 0.), 1.);
     }`;
 
   const depth = `#version 300 es
     precision highp float;
-    void main() {}`;
+    in float sectionDistance;
+    void main() {
+      if (sectionDistance < 0.) discard;
+    }`;
 
   const fragment = `#version 300 es
     precision highp float;
     precision highp sampler2D;
     in vec3 normalView, pointView;
+    in float sectionDistance;
     uniform vec3 uBase, uSurface, uEmission;
     uniform vec3 uOcclusion;
     uniform bool uMaterial;
@@ -319,7 +327,12 @@
     }
 
     void main() {
+      // Evaluate derivatives before discarding neighbouring fragments. Tint
+      // only a narrow strip of surviving surface, never fill the opening.
       vec3 flatNormal = cross(dFdx(pointView), dFdy(pointView));
+      float stepSize = length(vec2(dFdx(sectionDistance), dFdy(sectionDistance)));
+      if (sectionDistance < 0.) discard;
+      float cut = stepSize > 0. ? 1.-smoothstep(0., .92*stepSize, sectionDistance) : 0.;
       vec3 n = normalize(dot(normalView, normalView) > 1e-18 ? normalView : flatNormal);
       if (n.z < 0.) n = -n;
       float metal = uSurface.x;
@@ -362,7 +375,8 @@
       radiance += uSurface.z * vec3(.44,.145,.026) * (.55 + 2.7*grazing);
       // Soft shoulder in scene-linear light, then encode for a browser canvas.
       vec3 display = radiance / (radiance + vec3(.85));
-      color = vec4(pow(max(display, vec3(0.)), vec3(1./2.2)), 1.);
+      vec3 encoded = pow(max(display, vec3(0.)), vec3(1./2.2));
+      color = vec4(mix(encoded, vec3(1.,.72,.32), .82*cut), 1.);
     }`;
 
   function linear(rgb) {
@@ -393,7 +407,7 @@
       gl.linkProgram(handle);
       check(gl.getProgramParameter(handle, gl.LINK_STATUS), gl.getProgramInfoLog(handle));
       const result = {handle};
-      for (const key of ["Model","Axes","Center","Scale","Pan",...uniforms]) {
+      for (const key of ["Model","Axes","Center","Scale","Pan","Section",...uniforms]) {
         result[key] = gl.getUniformLocation(handle, "u" + key);
       }
       return result;
@@ -533,8 +547,18 @@
           "WebGL depth target unavailable");
       }
       gl.viewport(0, 0, width, height);
+      const plane = [0,0,0,1];
+      if (state.section) {
+        const {axis, level, side} = state.section;
+        plane[axis] = side;
+        plane[3] = -side * level;
+      }
       // Selection and material changes leave the installed depth field intact.
-      const key = [width, height, ...view.axes, ...view.center, ...view.scale, ...view.pan].join();
+      const key = [width, height, ...view.axes, ...view.center, ...view.scale,
+        ...view.pan, ...plane].join();
+      // A finite JS level can be beyond every representable GPU position.
+      // Use a constant sign there so the shader never differentiates infinities.
+      const clip = Number.isFinite(Math.fround(plane[3])) ? plane : [0,0,0,Math.sign(plane[3])];
       const cached = key === depthView && visible.length === depthObjects.length &&
         visible.every((item, i) => item === depthObjects[i]);
       for (const p of cached ? [lighting] : [prepass, lighting]) {
@@ -547,6 +571,7 @@
         gl.uniform3fv(p.Center, view.center);
         gl.uniform3fv(p.Scale, view.scale);
         gl.uniform2fv(p.Pan, view.pan);
+        gl.uniform4fv(p.Section, clip);
         if (lit) {
           gl.uniform1i(p.Depth, 0);
           gl.uniform1i(p.Material, Number(state.finish === "material"));
@@ -578,8 +603,7 @@
     return {draw, dispose, release, maxSize:gl.getParameter(gl.MAX_TEXTURE_SIZE)};
   }
 
-  function overlaps(box, origin, ray, far) {
-    let near = 0;
+  function overlaps(box, origin, ray, near, far) {
     for (let i = 0; i < 3; i++) {
       const a = box[0][i] - origin[i], b = box[1][i] - origin[i];
       if (ray[i] === 0) {
@@ -598,9 +622,13 @@
     return [0,3,6].map(i => normal[i]*p[0] + normal[i+1]*p[1] + normal[i+2]*p[2]);
   }
 
+  function coordinate(v, i, m, axis) {
+    return m[axis]*v[i] + m[axis+4]*v[i+1] + m[axis+8]*v[i+2] + m[axis+12];
+  }
+
   // Test both sides. Keep the unnormalised local ray so distances are comparable
   // across copies with different scales. Avoid a GPU readback on every click.
-  function nearest(mesh, origin, ray, best) {
+  function nearest(mesh, origin, ray, best, plane, transform) {
     const [x,y,z] = origin, [dx,dy,dz] = ray;
     for (const {position:v, indices:f, count} of mesh.parts) {
       for (let j = 0; j < count; j += 3) {
@@ -617,7 +645,18 @@
         const w = (dx*qx + dy*qy + dz*qz) / det;
         if (w < -1e-9 || u+w > 1+1e-9) continue;
         const t = (fx*qx + fy*qy + fz*qz) / det;
-        if (t >= 0 && t < best) best = t;
+        if (!(t >= 0 && t < best)) continue;
+        if (plane) {
+          // Interpolate signed distances as the GPU does. Comparing the local
+          // hit time to a world ray limit can lose an exactly coplanar face
+          // after non-uniform scaling, even when all vertex distances are zero.
+          const {axis, level, side} = plane;
+          const ha = coordinate(v,a,transform,axis) - level;
+          const hb = coordinate(v,b,transform,axis) - level;
+          const hc = coordinate(v,c,transform,axis) - level;
+          if (side * (ha + u*(hb-ha) + w*(hc-ha)) < 0) continue;
+        }
+        best = t;
       }
     }
     return best;
@@ -652,7 +691,18 @@
     return objects.length ? [low,high] : [-1,1];
   }
 
-  const defaults = () => ({selected:null, only:false, hidden:new Set(), finish:"material", mark:true});
+  function section(value) {
+    if (value === null) return null;
+    check(value && typeof value === "object" && !Array.isArray(value), "Invalid section plane");
+    const {axis, level, side} = value;
+    check(natural(axis) && axis <= 2 && Number.isFinite(level) && (side === 1 || side === -1),
+      "Expected section axis 0, 1 or 2, a finite level and side +1 or -1");
+    return Object.freeze({axis, level, side});
+  }
+
+  const defaults = () => ({
+    selected:null, only:false, hidden:new Set(), finish:"material", mark:true, section:null,
+  });
 
   function create(canvas) {
     let gpu, disposed = false, scene = [], visible = [], state = defaults(), tree = new Map();
@@ -735,10 +785,26 @@
       const start = center.map((c, i) => c + sx*right[i] + sy*up[i] + best*eye[i]);
       const ray = eye.map(v => -v);
       best *= 2;
+      // Restrict the world ray before transforming it into each local frame.
+      // Both ends of the cut interval are inclusive. Rejecting only the first
+      // triangle hit could miss exposed geometry in the same mesh.
+      let near = 0, far = best, plane = state.section;
+      if (plane) {
+        const {axis, level, side} = plane;
+        if (ray[axis] === 0) {
+          if (side * (start[axis] - level) < 0) return null;
+          plane = null; // The whole ray lies in the retained half space.
+        } else {
+          const t = (level - start[axis]) / ray[axis];
+          if (side * ray[axis] > 0) near = Math.max(near, t);
+          else far = Math.min(far, t);
+          if (near > far) return null;
+        }
+      }
       for (const {row, transform, normal, mesh} of visible) {
-        if (!overlaps(row.bounds, start, ray, best)) continue;
+        if (!overlaps(row.bounds, start, ray, near, Math.min(best, far))) continue;
         const origin = inverseVector(normal, sub(start, transform.slice(12,15)));
-        const t = nearest(mesh, origin, inverseVector(normal, ray), best);
+        const t = nearest(mesh, origin, inverseVector(normal, ray), best, plane, transform);
         if (t < best) {
           best = t;
           selected = row.id;
@@ -805,11 +871,18 @@
         active();
         const next = {...state, ...options};
         check(["material","clay","evidence"].includes(next.finish), "Unknown surface finish");
+        next.section = section(next.section);
         next.hidden = new Set(next.hidden);
         state = next;
         visible = scene.filter(({row:{id}}) => !state.hidden.has(id) &&
           (!state.only || id === state.selected));
         draw();
+      },
+      sectionData() {
+        active();
+        if (!state.section) return null;
+        check(typeof root.PCFSection?.trace === "function", "Section tracing is unavailable");
+        return root.PCFSection.trace(visible, state.section);
       },
       direction, fit, pick, resize,
       orbit(dx, dy) {

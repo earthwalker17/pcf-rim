@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 "use strict";
 
-// Run with node tests/inspect-render.test.cjs. The two triangles are generated
+// Run with node --test tests/inspect-render.test.cjs. All geometry is generated
 // here. The WebGL call recorder checks resource lifetime and shader inputs,
 // leaving actual shader compilation and image review to a WebGL2 browser.
 const assert = require("node:assert/strict");
@@ -54,6 +54,10 @@ function sample(nodes = plates(), alter = () => {}, size = 2) {
     {...xyz,bufferView:2},
   );
   alter(doc, data);
+  return encode(doc, data);
+}
+
+function encode(doc, data) {
   const json = Buffer.from(JSON.stringify(doc));
   const start = 20 + Math.ceil(json.length/4)*4;
   const glb = Buffer.alloc(start+8+data.length, 32);
@@ -67,6 +71,31 @@ function sample(nodes = plates(), alter = () => {}, size = 2) {
   glb.write("BIN\0",start+4);
   data.copy(glb,start+8);
   return glb;
+}
+
+// Two nested shells share one indexed cube. A cut through their centre removes
+// both near faces and exposes the interior of the smaller one.
+function shells(transform = {}) {
+  const indices = [
+    0,2,3,0,3,1, 4,5,7,4,7,6, 0,4,6,0,6,2,
+    1,3,7,1,7,5, 0,1,5,0,5,4, 2,6,7,2,7,3,
+  ];
+  const data = Buffer.alloc(96 + indices.length);
+  for (let i = 0; i < 8; i++) {
+    for (let d = 0; d < 3; d++) data.writeFloatLE(i & (1<<d) ? 1 : -1, 12*i + 4*d);
+  }
+  data.set(indices,96);
+  return encode({
+    asset:{version:"2.0"}, scenes:[{nodes:[0]}], scene:0,
+    nodes:[{...root([1,2]),...transform}, panel("outer"), panel("inner",{scale:[-.35,.35,.35]})],
+    buffers:[{byteLength:data.length}],
+    bufferViews:[{buffer:0,byteLength:96}, {buffer:0,byteOffset:96,byteLength:indices.length}],
+    accessors:[
+      {type:"VEC3",componentType:5126,count:8,bufferView:0,min:[-1,-1,-1],max:[1,1,1]},
+      {type:"SCALAR",componentType:5121,count:indices.length,bufferView:1},
+    ],
+    meshes:[{primitives:[{attributes:{POSITION:0},indices:1}]}],
+  }, data);
 }
 
 function close(actual, expected) {
@@ -207,6 +236,155 @@ test("CPU picks use CSS coordinates and visible triangles, including unindexed b
   assert.throws(() => view.fit(), /disposed/);
 });
 
+test("a section exposes the next hit in one mesh from either direction on every axis", () => {
+  const view = renderer.create(canvas());
+  view.load(shells());
+  const pick = () => view.pick(200,100);
+  for (const [camera, axis, sign] of [
+    ["front",2,1], ["back",2,-1], ["left",0,1], ["right",0,-1], ["top",1,1], [null,1,-1],
+  ]) {
+    view.direction(camera || "front");
+    if (!camera) view.orbit(0,-100);
+    const clip = (level, side) => view.show({section:{axis,level,side}});
+    assert.equal(pick(), "outer");
+    clip(0,-sign);
+    assert.equal(pick(), "inner");
+    clip(-.45*sign,-sign);
+    assert.equal(pick(), "outer");
+    clip(-sign,-sign);
+    assert.equal(pick(), "outer", "far boundary is inclusive");
+    clip(-1.01*sign,-sign);
+    assert.equal(pick(), null);
+    clip(sign,sign);
+    assert.equal(pick(), "outer", "near boundary is inclusive");
+    clip(1.01*sign,sign);
+    assert.equal(pick(), null);
+    view.show({section:null});
+  }
+  view.dispose();
+});
+
+test("a parallel ray uses its world position and a sloping face is clipped per hit", () => {
+  const view = renderer.create(canvas());
+  view.load(sample([root([1,2]),panel("flat",{translation:[4,2,6]}),
+    panel("slope",{matrix:[1,0,.5,0, 0,1,0,0, 0,0,1,0, 4,2,7,1]})]));
+  view.direction("front");
+  const row = () => [170,200,230].map(x => view.pick(x,100));
+  view.show({section:{axis:0,level:4,side:1}});
+  assert.deepEqual(row(), [null,"slope","slope"]);
+  view.show({section:{axis:0,level:4,side:-1}});
+  assert.deepEqual(row(), ["slope","slope",null]);
+  view.show({section:{axis:2,level:7,side:-1}});
+  assert.deepEqual(row(), ["slope","slope","flat"]);
+  view.show({section:{axis:2,level:7,side:1}});
+  assert.deepEqual(row(), [null,"slope","slope"]);
+  view.dispose();
+});
+
+test("a scaled face at the section level belongs to both closed half spaces", () => {
+  const view = renderer.create(canvas());
+  for (const z of [.17,.35,.67,1.3,2.7,15.25]) {
+    view.load(shells({translation:[0,0,3.25],scale:[1.6,1.9,z]}));
+    view.direction("front");
+    for (const side of [-1,1]) {
+      const level = 3.25 + side*z;
+      view.show({section:{axis:2,level,side}});
+      assert.equal(view.pick(200,100),"outer", "scale " + z + " side " + side);
+      view.show({section:{axis:2,level:level + side*1e-9,side}});
+      assert.equal(view.pick(200,100),null);
+    }
+  }
+  view.dispose();
+});
+
+test("the plane stays in world space through orbit, zoom and pan on transformed instances", () => {
+  const view = renderer.create(canvas());
+  view.load(shells({translation:[3,-2,5],rotation:[0,0,s,s],scale:[-1.5,2,.4]}));
+  view.orbit(23,-13);
+  view.zoom(1.6);
+  view.pan(31,-12);
+  view.show({section:{axis:2,level:5,side:-1}});
+  assert.equal(view.pick(231,88), "inner");
+  view.orbit(200,0);
+  assert.equal(view.pick(231,88), "outer");
+  view.show({section:{axis:2,level:5,side:1}});
+  assert.equal(view.pick(231,88), "inner");
+  view.dispose();
+});
+
+test("invalid section updates and failed loads leave the old view intact", () => {
+  const view = renderer.create(canvas());
+  view.load(sample());
+  view.direction("front");
+  const section = {axis:2,level:0,side:-1};
+  view.show({section});
+  section.side = 1;
+  view.show({finish:"clay"});
+  assert.equal(view.pick(200,100), "far");
+  for (const invalid of [undefined,false,0,[],{}, {axis:2,level:0}, {axis:1,side:-1},
+    ...[-1,.5,3,"0",null].map(axis => ({...section,axis})),
+    ...[true,0,2,"-1"].map(side => ({...section,side})),
+    ...[NaN,Infinity,-Infinity,null,"1"].map(level => ({...section,level}))]) {
+    assert.throws(() => view.show({section:invalid,hidden:["far"]}), /section/);
+    assert.equal(view.pick(200,100), "far");
+  }
+  assert.throws(() => view.load(sample().subarray(1)));
+  assert.equal(view.pick(200,100), "far");
+  view.load(sample());
+  view.direction("front");
+  assert.equal(view.pick(200,100), "near");
+  view.dispose();
+});
+
+test("sectionData traces original visible instances only on request without a GPU", t => {
+  const saved = globalThis.PCFSection;
+  t.after(() => {
+    if (saved === undefined) delete globalThis.PCFSection;
+    else globalThis.PCFSection = saved;
+  });
+  delete globalThis.PCFSection;
+  const view = renderer.create(canvas());
+  const rows = view.load(sample(transformed()));
+  assert.equal(view.sectionData(), null);
+  // No surface survives this cut. Both unmodified objects still go to trace.
+  const section = {axis:2,level:20,side:1};
+  view.show({section});
+  assert.equal(view.pick(200,100), null);
+  assert.throws(() => view.sectionData(), /unavailable/);
+  const calls = [], result = {segments:0};
+  globalThis.PCFSection = {trace(objects, plane) {
+    calls.push(objects);
+    assert.deepEqual(plane,section);
+    assert.ok(Object.isFrozen(plane));
+    return result;
+  }};
+  view.show({mark:false,finish:"evidence"});
+  assert.equal(calls.length,0);
+  assert.equal(view.sectionData(),result);
+  const [first,second] = calls[0];
+  assert.equal(first.row,rows[0]);
+  assert.equal(second.row,rows[1]);
+  assert.equal(first.mesh,second.mesh);
+  assert.equal(first.mesh.parts.length,2);
+  close(first.transform.slice(12,15),[-4,-5,7]);
+  close(first.mesh.parts[0].position,[-1,-1,0, 1,-1,0, 1,1,0]);
+  view.show({hidden:["unit"]});
+  view.sectionData();
+  assert.deepEqual(calls[1],[second]);
+  view.show({only:true,selected:"unit"});
+  view.sectionData();
+  assert.deepEqual(calls[2],[]);
+  view.show({hidden:[]});
+  view.sectionData();
+  assert.equal(calls[3].length,1);
+  assert.equal(calls[3][0],first);
+  view.show({section:null});
+  assert.equal(view.sectionData(),null);
+  assert.equal(calls.length,4);
+  view.dispose();
+  assert.throws(() => view.sectionData(), /disposed/);
+});
+
 test("a gap inside a box stays unpickable and invalid files preserve the old selection", () => {
   const view = renderer.create(canvas());
   view.load(sample([panel("solo")], d => d.meshes[0].primitives.pop()));
@@ -308,6 +486,43 @@ test("WebGL uses shared buffers, inverse-transpose normals, material factors and
   assert.equal(view.available, false);
 });
 
+test("both WebGL passes clip in world space and only plane changes invalidate section depth", () => {
+  const {gl,calls,find,live} = recordingContext();
+  const view = renderer.create({...canvas(), getContext:() => gl});
+  view.load(shells());
+  const shaders = find("shaderSource").map(call => call[2]);
+  assert.equal(shaders.filter(src => src.includes("if (sectionDistance < 0.) discard;")).length,2);
+  assert.equal(shaders.filter(src => src.includes("dot(uSection.xyz, world)")).length,2);
+  const planes = () => find("uniform4fv","uSection").map(call => call[2]);
+  assert.deepEqual(planes().at(-1),[0,0,0,1]);
+  const section = {axis:1,level:.25,side:-1};
+  for (const [options,plane,passes] of [
+    [{section}, [0,-1,0,.25], 2],
+    [{finish:"clay"}, [0,-1,0,.25], 1],
+    [{section:{...section}}, [0,-1,0,.25], 1],
+    [{section:{...section,level:.5}}, [0,-1,0,.5], 2],
+    [{section:{...section,level:.5,axis:0}}, [-1,0,0,.5], 2],
+    [{section:{axis:0,level:.5,side:1}}, [1,0,0,-.5], 2],
+    [{section:{axis:0,level:Number.MAX_VALUE,side:1}}, [0,0,0,-1], 2],
+    [{section:{axis:0,level:Number.MAX_VALUE,side:-1}}, [0,0,0,1], 2],
+    [{section:null}, [0,0,0,1], 2],
+  ]) {
+    calls.length = 0;
+    view.show(options);
+    assert.deepEqual(planes(),Array(passes).fill(plane));
+    assert.equal(find("drawElements").length,2*passes);
+    assert.equal(find("bufferData").length,0);
+  }
+  calls.length = 0;
+  assert.throws(() => view.show({section:{...section,side:0}}),/section/);
+  assert.equal(calls.length,0);
+  view.show({section});
+  view.load(shells());
+  assert.deepEqual(planes().at(-1),[0,0,0,1]);
+  view.dispose();
+  assert.equal(live.size,0);
+});
+
 test("DPR, context loss and restoration keep the same pick and remove event handlers", () => {
   const saved = globalThis.devicePixelRatio;
   globalThis.devicePixelRatio = 2;
@@ -321,7 +536,7 @@ test("DPR, context loss and restoration keep the same pick and remove event hand
     assert.deepEqual([c.width,c.height],[800,400]);
     view.load(sample());
     view.direction("front");
-    view.show({hidden:["near"]});
+    view.show({hidden:["near"],section:{axis:2,level:-.5,side:-1}});
     assert.equal(view.pick(200,100),"far");
     let prevented = false;
     events.get("webglcontextlost")({preventDefault() { prevented = true; }});
@@ -331,6 +546,7 @@ test("DPR, context loss and restoration keep the same pick and remove event hand
     events.get("webglcontextrestored")();
     assert.ok(view.available);
     assert.equal(context.find("drawElements").length,2);
+    assert.deepEqual(context.find("uniform4fv","uSection").at(-1)[2],[0,0,-1,-.5]);
     assert.equal(view.pick(200,100),"far");
     view.dispose();
     assert.equal(events.size,0);
