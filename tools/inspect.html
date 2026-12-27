@@ -98,6 +98,10 @@
         <canvas id="canvas" tabindex="0" aria-label="Assembly view" aria-describedby="keyboard"></canvas>
         <div class="reticle" aria-hidden="true"></div>
         <span id="visible" role="status"></span>
+        <button type="button" id="section-toggle" aria-controls="section-controls" aria-pressed="false" title="Inspect a cross section">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 12 9-5 9 5-9 5zM12 2v5m0 10v5M10 9l-3 5m8-5-4 7m7-5-2 4"/></svg>
+          <span data-ui>Section</span>
+        </button>
         <div id="zoom">
           <button type="button" id="near" aria-label="Zoom in" title="Zoom in">+</button>
           <button type="button" id="fit" aria-label="Fit visible parts" title="Fit visible parts">
@@ -112,6 +116,33 @@
         </div>
         <p id="fallback" hidden data-ui>WebGL 2 is unavailable. You can still inspect the part list and download parts with the matching JSON.</p>
         <p id="keyboard" class="sr" data-ui>Arrow keys orbit. Shift and arrow keys pan. Plus and minus zoom. F fits the visible parts. Home resets the camera.</p>
+      </div>
+      <div id="section-controls" hidden>
+        <div class="cut-tools">
+          <div class="switch" role="group" aria-label="Cut axis">
+            <button type="button" data-axis="0" aria-pressed="true">X</button>
+            <button type="button" data-axis="1" aria-pressed="false">Y</button>
+            <button type="button" data-axis="2" aria-pressed="false">Z</button>
+          </div>
+          <label class="cut-value">
+            <span id="section-symbol">X</span>
+            <input id="section-level" aria-label="Plane coordinate in metres" type="number" step="any" autocomplete="off">
+            <span>m</span>
+          </label>
+          <div class="cut-actions">
+            <button id="section-side" type="button" title="Reverse the retained side">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 4 8l4 4M4 8h16M16 12l4 4-4 4m4-4H4"/></svg>
+              <span data-ui>Flip</span>
+            </button>
+            <button id="section-center" type="button" title="Centre on the selected part or visible bounds" data-ui>Centre</button>
+            <button id="section-draw" type="button" aria-haspopup="dialog" data-ui>Draw section</button>
+          </div>
+        </div>
+        <div class="cut-scale">
+          <span id="section-min"></span><input id="section-range" type="range" min="0" max="1000" step="1" value="500" aria-label="Move the cutting plane">
+          <span id="section-max"></span>
+        </div>
+        <div class="cut-note"><span data-ui>glTF · Y up · Exports keep whole parts.</span> <output id="section-status" role="status"></output></div>
       </div>
       <div class="directions">
         <div class="switch" id="views" role="group" aria-label="Camera direction">
@@ -202,9 +233,28 @@
     </aside>
   </main>
 </div>
+<dialog id="section-dialog" aria-labelledby="section-title">
+  <div class="cut-title">
+    <h2 id="section-title" data-ui>Section drawing</h2>
+    <span id="section-summary"></span>
+    <button id="section-close" type="button" aria-label="Close drawing" autofocus>×</button>
+  </div>
+  <div id="section-paper">
+    <img id="section-print" alt="Intersection lines of visible triangles">
+  </div>
+  <div class="cut-select">
+    <select id="section-parts" aria-label="Parts intersecting the plane"></select>
+    <button id="section-pick" type="button" data-ui>Inspect part</button>
+    <button id="section-zoom" type="button" aria-pressed="false" data-ui>Enlarge</button>
+    <a id="section-svg" download title="Download the line drawing">↓ SVG</a>
+    <a id="section-json" download title="Download the line coordinates">↓ JSON</a>
+  </div>
+</dialog>
+<script src="inspect-section.js"></script>
 <script src="inspect-render.js"></script>
 <script src="inspect-extract.js"></script>
 <!-- PCF_LIBRARY -->
+<script src="inspect-plane.js"></script>
 <script src="inspect-ui.js"></script>
 </body>
 </html>

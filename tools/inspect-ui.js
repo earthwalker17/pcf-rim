@@ -26,6 +26,19 @@
     "Click to select · Drag to orbit · Shift + drag to pan · Scroll to zoom": "单击选中 · 拖动环绕 · Shift 加拖动平移 · 滚轮缩放",
     "Tap to select · Drag to orbit · Two fingers to pan or zoom": "轻点选中 · 拖动环绕 · 双指平移或缩放",
     "Parts": "零件", "Details": "详情", "Search ID, material or source": "查找 ID、材质或来源",
+    "Inspect a cross section": "检查剖面", "Section": "剖切", "Cut axis": "剖切轴",
+    "Plane coordinate in metres": "平面坐标，单位为米", "Reverse the retained side": "切换保留的一侧",
+    "Flip": "反向", "Centre": "居中", "Centre on the selected part or visible bounds": "以选中零件或可见范围的包围盒为中心",
+    "Draw section": "绘制剖面", "Move the cutting plane": "移动剖切面",
+    "glTF · Y up · Exports keep whole parts.": "glTF 坐标，Y 轴向上。零件导出保留完整网格。",
+    "Close drawing": "关闭图纸", "Section drawing": "剖面线图", "Intersection lines of visible triangles": "可见零件与平面的交线",
+    "Parts intersecting the plane": "经过剖切面的零件", "Inspect part": "查看该零件", "Enlarge": "放大图纸",
+    "Download the line drawing": "下载矢量线图", "Download the line coordinates": "下载剖面坐标",
+    "active": "未隐藏", "parts": "件", "segments": "段",
+    "Enter a coordinate within the displayed range.": "请在标注范围内输入坐标。",
+    "No lines at this level. Move the plane or show more parts.": "此位置没有交线。可移动剖面或显示更多零件。",
+    "Unable to draw the section. Try isolating a smaller branch.": "无法绘制剖面。请先单独显示较小的分支。",
+    "All parts hidden.": "已隐藏全部零件。",
     "Search parts": "查找零件", "No matching parts.": "未找到匹配零件。", "Clear selection": "取消选择",
     "Visible only": "只列可见件", "List visible parts only": "零件表只列出三维视图中可见的零件",
     "Subassembly": "子装配", "Subassembly root": "选择子装配根节点", "Save branch": "下载分支",
@@ -110,6 +123,9 @@
   canvas.addEventListener("webglcontextrestored", resize);
   window.addEventListener("pagehide", event => { if (!event.persisted) viewer.dispose(); });
 
+  const plane = globalThis.PCFPlane.create({
+    viewer, t, select, redraw: () => draw(), resize, format: integer.format,
+  });
   const choice = $("branch-choice");
   let members = [], visibleList = false;
   function branchButton() {
@@ -152,12 +168,13 @@
 
   function draw(fit = false) {
     const count = only ? 1 : current.index.size - hidden.size;
-    viewer.show({selected, only, hidden: [...hidden], finish, mark});
+    const section = plane.refresh(current.rows, selected, only, hidden);
+    viewer.show({selected, only, hidden: [...hidden], finish, mark, section});
     if (fit && count) viewer.fit();
     available();
     $("blank").hidden = !!count || !viewer.available;
     $("legend").hidden = finish !== "evidence";
-    $("visible").textContent = integer.format(count) + " / " + integer.format(current.index.size) + " " + t("visible");
+    $("visible").textContent = integer.format(count) + " / " + integer.format(current.index.size) + " " + t(section ? "active" : "visible");
     list.classList.toggle("solo", only);
     for (const el of all("[data-restore]")) el.disabled = !only && !hidden.size;
     press($("isolate"), only);
@@ -434,7 +451,7 @@
     event.preventDefault();
   };
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && selected && event.target !== query &&
+    if (event.key === "Escape" && !$("section-dialog").open && selected && event.target !== query &&
         event.target !== $("unit") && event.target !== choice) {
       select(null);
     }
@@ -501,6 +518,7 @@
 
   function open(bytes, manifest, title, unit, part) {
     const rows = viewer.load(bytes);
+    plane.reset();
     const total = {materials: new Set(), triangles: 0, bounds: [Array(3).fill(Infinity), Array(3).fill(-Infinity)]};
     const index = new Map(), categories = new Set();
     const fragment = document.createDocumentFragment();
