@@ -40,7 +40,7 @@ Load the new pair in the viewer or open the GLB in a modelling tool. The extract
 ## Export the panel with all eight screws
 
 1. Open the two `installed` files and select `lid.screw.02`. Expand **Subassembly** in the details panel.
-2. Choose `lid` in the list of ancestors. **Isolate branch** displays nine meshes. **Hide branch** removes the panel and screws from view. Click **Show all** to inspect the complete cover again.
+2. Choose `lid` in the list of ancestors. **Isolate branch** displays nine meshes and limits the list to those parts. Turn off **Visible only** to browse the hidden items. **Hide branch** removes the panel and screws from view. Click **Show all** to inspect the complete cover again.
 3. Use **Save branch** to download `branch-lid.glb` and `branch-lid.json`. Open the pair in a second inspector. The mounting group and all nine mesh nodes are present. The eight screws still share one mesh.
 4. To verify the exported branch against the original, put it in `build` and run the following command.
 

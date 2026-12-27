@@ -27,6 +27,7 @@
     "Tap to select · Drag to orbit · Two fingers to pan or zoom": "轻点选中 · 拖动环绕 · 双指平移或缩放",
     "Parts": "零件", "Details": "详情", "Search ID, material or source": "查找 ID、材质或来源",
     "Search parts": "查找零件", "No matching parts.": "未找到匹配零件。", "Clear selection": "取消选择",
+    "Visible only": "只列可见件", "List visible parts only": "零件表只列出三维视图中可见的零件",
     "Subassembly": "子装配", "Subassembly root": "选择子装配根节点", "Save branch": "下载分支",
     "Isolate branch": "仅看分支", "Hide branch": "隐藏分支", "Show branch": "显示分支",
     "Download the branch as GLB": "下载分支 GLB", "Download the branch as JSON": "下载分支 JSON",
@@ -110,7 +111,7 @@
   window.addEventListener("pagehide", event => { if (!event.persisted) viewer.dispose(); });
 
   const choice = $("branch-choice");
-  let members = [];
+  let members = [], visibleList = false;
   function branchButton() {
     const off = members.every(id => hidden.has(id));
     $("branch-hide").textContent = t(off ? "Show branch" : "Hide branch");
@@ -124,6 +125,7 @@
   choice.onchange = branch;
   $("branch").ontoggle = () => {
     if ($("branch").open && !$("branch").hidden) $("branch").scrollIntoView({block:"nearest"});
+    if (selected) revealRow(current.index.get(selected).button);
   };
   function branchChoices() {
     const entries = selected ? viewer.branches(selected) : [];
@@ -162,6 +164,14 @@
     $("hide").textContent = t(hidden.has(selected) ? "Show" : "Hide");
     if (selected) visibility(selected);
     branchButton();
+    const filtered = Boolean(only || hidden.size);
+    $("listed").hidden = !filtered;
+    if (visibleList) {
+      visibleList = filtered;
+      search();
+    }
+    press($("listed"), visibleList);
+    if (selected) revealRow(current.index.get(selected).button);
   }
 
   function metres(number) {
@@ -222,7 +232,9 @@
     const words = query.value.toLowerCase().trim().split(/\s+/);
     let n = 0, first;
     for (const entry of current.index.values()) {
-      const match = words.every(w => entry.text.includes(w));
+      const id = entry.row.id;
+      const visible = !hidden.has(id) && (!only || selected === id);
+      const match = (!visibleList || visible) && words.every(w => entry.text.includes(w));
       entry.button.hidden = !match;
       if (match) {
         n++;
@@ -235,13 +247,19 @@
     const item = current.index.get(selected)?.button;
     rove(item && !item.hidden ? item : first);
   }
+  $("listed").onclick = () => {
+    visibleList = !visibleList;
+    press($("listed"), visibleList);
+    search();
+    if (selected) revealRow(current.index.get(selected).button);
+  };
   query.oninput = search;
   query.onkeydown = event => {
     if (event.isComposing) return;
     const first = list.querySelector("button:not([hidden])");
     if (event.key === "Enter" && first) {
       const id = query.value.trim();
-      select(current.index.has(id) ? id : first.dataset.id);
+      select(current.index.get(id)?.button.hidden === false ? id : first.dataset.id);
     } else if (event.key === "ArrowDown" && first) {
       event.preventDefault();
       first.focus();
@@ -317,6 +335,8 @@
   }
   $("branch-only").onclick = () => {
     const keep = new Set(members);
+    visibleList = true;
+    query.value = "";
     applyVisibility(new Set([...current.index.keys()].filter(id => !keep.has(id))));
   };
   $("branch-hide").onclick = () => {
@@ -511,7 +531,7 @@
     pointers.clear();
     tap = selected = null;
     hidden.clear();
-    only = false;
+    only = visibleList = false;
     query.value = "";
     list.replaceChildren(fragment);
     $("legend").replaceChildren();

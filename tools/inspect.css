@@ -171,6 +171,8 @@ h1 { padding-left: 15px; margin-left: 5px; border-left: 1px solid #405666; font-
 #parts, #info { padding: 13px 16px; }
 #parts { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; padding-bottom: 0; }
 .row { justify-content: space-between; }
+#parts > .row { gap: 5px; flex-wrap: wrap; }
+#listed { margin-left: auto; font-size: 12px; padding: 4px 8px; min-height: 30px; }
 #parts h2 { display: flex; align-items: baseline; gap: 10px; }
 #count { color: var(--dim); font-weight: normal; }
 #parts [data-restore] { color: var(--ice); background: transparent; padding: 4px 9px; min-height: 30px; }
@@ -233,7 +235,7 @@ dd { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-n
 @media (pointer: coarse) {
   .mouse { display: none; }
   .touch { display: inline; }
-  #list button, button, .switch button { min-height: 40px; }
+  #list button, button, .switch button, #listed, #parts [data-restore] { min-height: 40px; }
 }
 @media (max-width: 1100px) {
   .switch button { padding-inline: 8px; }
