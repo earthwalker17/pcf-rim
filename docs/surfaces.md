@@ -97,9 +97,7 @@ original corner, including repeated vertices which share a position.
 ```python
 from pcf.uv import coordinates
 
-rows, uv, tangent, remap = coordinates(
-    positions, normals, indices, tile_m=0.25, mesh_key="panel"
-)
+rows, uv, tangent, remap = coordinates(positions, normals, indices, tile_m=0.25, mesh_key="panel")
 assert (rows[remap] == indices).all()
 new_positions = positions[rows]
 new_normals = normals[rows]

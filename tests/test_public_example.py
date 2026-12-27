@@ -34,9 +34,16 @@ class ArtworkTests(unittest.TestCase):
                 self.assertFalse(key.startswith("on") or key.endswith("href"))
                 self.assertNotIn("url(", value.lower())
         layers = [group.attrib["data-part"] for group in root.findall(namespace + "g")]
-        self.assertCountEqual(layers, [
-            "lid.screw.01", "lid.screw.05", "lid.panel", "port.seal", "port.frame",
-        ])
+        self.assertCountEqual(
+            layers,
+            [
+                "lid.screw.01",
+                "lid.screw.05",
+                "lid.panel",
+                "port.seal",
+                "port.frame",
+            ],
+        )
         self.assertEqual(layers[-1], "lid.panel")
 
     def artwork(self, filename, source):
@@ -48,9 +55,7 @@ class ArtworkTests(unittest.TestCase):
         row = covers[0]
         self.assertEqual(row["license"], "CC-BY-NC-4.0")
         self.assertTrue(row["creator"])
-        self.assertEqual(
-            (assets / row["source"]).resolve(strict=True), root / source
-        )
+        self.assertEqual((assets / row["source"]).resolve(strict=True), root / source)
         raw = (assets / row["file"]).read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(), row["sha256"])
         return row, raw
