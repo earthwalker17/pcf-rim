@@ -114,7 +114,12 @@
           <p data-ui>All parts are hidden.</p>
           <button type="button" data-restore data-ui>Show all</button>
         </div>
-        <p id="fallback" hidden data-ui>WebGL 2 is unavailable. You can still inspect the part list and download parts with the matching JSON.</p>
+        <p id="fallback" hidden data-ui>WebGL 2 is unavailable. Select a part for six still views. Add its matching JSON for mesh downloads.</p>
+        <div id="proof" hidden>
+          <span class="eyebrow" data-ui>Single part · CPU</span>
+          <canvas id="proof-image" role="img" aria-label="Selected part"></canvas>
+          <output id="proof-span"></output>
+        </div>
         <p id="keyboard" class="sr" data-ui>Arrow keys orbit. Shift and arrow keys pan. Plus and minus zoom. F fits the visible parts. Home resets the camera.</p>
       </div>
       <div id="section-controls" hidden>
@@ -190,6 +195,7 @@
       <section id="info" aria-label="Details">
         <div class="row">
           <h2 class="eyebrow" id="scope"></h2>
+          <button type="button" id="sheet" title="Save six views of the whole part as a PNG" hidden data-ui>↓ Six views</button>
           <button type="button" id="clear" aria-label="Clear selection" title="Clear selection" hidden>×</button>
         </div>
         <h3 id="identity" dir="auto"></h3>
@@ -294,6 +300,8 @@
   </div>
 </dialog>
 <script src="inspect-section.js"></script>
+<script src="inspect-proof.js"></script>
+<script src="inspect-sheet.js"></script>
 <script src="inspect-render.js"></script>
 <script src="inspect-extract.js"></script>
 <!-- PCF_LIBRARY -->

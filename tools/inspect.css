@@ -165,7 +165,14 @@ h1 { padding-left: 15px; margin-left: 5px; border-left: 1px solid #405666; font-
 #views button { min-width: 56px; }
 .hints { padding: 1px 12px 11px; text-align: center; font-size: 12px; color: var(--dim); }
 .touch, #tabs { display: none; }
-.no-webgl :is(.directions,.bar,.hints,#canvas,#zoom,#visible,#legend) { display: none; }
+.no-webgl :is(.bar,.hints,#canvas,#zoom,#visible,#legend,#reset),
+.no-webgl:not(.proofing) .directions { display: none; }
+#proof { position: absolute; inset: 25px 24px 19px; pointer-events: none; }
+#proof .eyebrow { color: var(--heat); font-size: 11px; }
+#proof-image { position: absolute; top: 35px; left: 0; width: 100%; height: calc(100% - 68px); object-fit: contain; }
+#proof-span { position: absolute; left: 0; right: 0; bottom: 0; color: #bfd4df; text-align: center; font: 13px var(--mono); }
+#sheet { margin-left: auto; font-size: 12px; color: var(--ice); min-height: 28px; padding: 4px 8px; }
+#scope { letter-spacing: .09em; }
 
 /* Part index and measured values */
 #parts, #info { padding: 13px 16px; }
@@ -261,7 +268,6 @@ dd { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-n
   #welcome { min-height: calc(100svh - 54px); }
   .entry { width: 100%; }
   #surface { flex: none; height: clamp(300px, 47svh, 590px); }
-  .no-webgl #surface { height: 135px; }
   #tabs { display: flex; margin: 9px 10px 0; }
   #tabs button { flex: 1; }
   #panel[data-panel=parts] #info, #panel[data-panel=info] #parts { display: none; }
@@ -361,6 +367,10 @@ dd { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-n
   #section-toggle { right: 11px; top: 10px; font-size: 12px; gap: 4px; }
   #section-controls { padding: 8px 9px; }
   .no-webgl #surface { height: 185px; }
+  .no-webgl.proofing #surface { height: clamp(280px, 42svh, 450px); }
+  #proof { inset: 18px 15px 13px; }
+  #proof .eyebrow { letter-spacing: .07em; }
+  #proof-span { font-size: 12px; }
   .no-webgl #fallback { top: 58%; font-size: 14px; }
   #section-level { font-size: 15px; }
   .cut-title, .cut-select { padding: 8px 12px; }

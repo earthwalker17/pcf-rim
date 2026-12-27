@@ -19,7 +19,10 @@
     "Toggle the selection highlight": "切换选中件的标记色与原色", "Assembly view": "总成视图",
     "Zoom in": "放大", "Zoom out": "缩小", "Fit visible parts": "框选全部可见件",
     "All parts are hidden.": "所有零件均已隐藏。", "Show all": "全部显示", "visible": "可见",
-    "WebGL 2 is unavailable. You can still inspect the part list and download parts with the matching JSON.": "当前无法使用 WebGL 2。仍可检查零件列表，配套 JSON 可用于下载单件。",
+    "WebGL 2 is unavailable. Select a part for six still views. Add its matching JSON for mesh downloads.": "当前无法使用 WebGL 2。选择一个零件即可查看六个方向的静态图。配套 JSON 可用于下载网格。",
+    "Single part · CPU": "单件全貌 · CPU", "Part study": "单件视图", "Shared scale": "统一标尺",
+    "↓ Six views": "↓ 六视图", "Save six views of the whole part as a PNG": "保存整件的六个视图至 PNG 文件",
+    "No still view for this part.": "此件暂无静态预览。", "Could not save the views.": "无法保存六视图。",
     "Arrow keys orbit. Shift and arrow keys pan. Plus and minus zoom. F fits the visible parts. Home resets the camera.": "方向键环绕，按住 Shift 平移，加减键缩放，F 框选可见件，Home 重置相机。",
     "Camera direction": "相机方向", "Front": "正面", "Back": "背面", "Left": "左侧", "Right": "右侧",
     "Top": "俯视", "Oblique": "斜视", "Reset camera": "重置相机", "Reset": "重置",
@@ -118,9 +121,19 @@
   }
   for (const button of all("#tabs button")) button.onclick = () => panel(button.dataset.panel);
 
+  const sheet = globalThis.PCFSheet.create({
+    viewer, t, notice, sendFile, evidence: key => label(evidence(key)),
+  });
+  const partRow = () => selected ? current.index.get(selected).row : null;
+  $("sheet").onclick = () => sheet.save(partRow());
   function available() {
     $("workspace").classList.toggle("no-webgl", !viewer.available);
-    $("fallback").hidden = viewer.available;
+    let face = document.querySelector('[data-view][aria-pressed="true"]');
+    if (!face && !viewer.available) {
+      face = document.querySelector('[data-view="quarter"]');
+      press(face, true);
+    }
+    sheet.show(partRow(), face?.dataset.view || "quarter");
   }
   function resize() {
     if (!current) return;
@@ -409,6 +422,7 @@
   function direction(name) {
     for (const el of all("[data-view]")) press(el, name === el.dataset.view);
     if (name) viewer.direction(name);
+    if (!viewer.available) available();
   }
   function orbit(dx, dy) {
     viewer.orbit(dx, dy);
@@ -519,9 +533,12 @@
     const json = format === "json";
     const file = new Blob([json ? JSON.stringify(data.manifest, null, 2) + "\n" : data.glb],
       {type: json ? "application/json" : "model/gltf-binary"});
+    sendFile(file, name + "." + format);
+  }
+  function sendFile(file, name) {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(file);
-    link.download = name + "." + format;
+    link.download = name;
     document.body.append(link);
     try { link.click(); }
     finally {

@@ -24,7 +24,15 @@ Search for `lid.screw.02` or click the screw in the view. To see its head shape,
 | Hide a selected mesh | Inspect a concealed surface |
 | Show all | Return hidden parts to view |
 
-The camera looks at the front from glTF +Z. Left is the assembly’s +X side. The model and its installation frames stay fixed. Lighting is an inspection aid. The viewer uses a metallic-roughness approximation and emission, with a selection highlight separate from the material colour. WebGL 2 is needed for the 3D surface. The part list and paired export can also work with rendering disabled.
+The camera looks at the front from glTF +Z. Left is the assembly’s +X side. The model and its installation frames stay fixed. Lighting is an inspection aid. The viewer uses a metallic-roughness approximation and emission, with a selection highlight separate from the material colour. WebGL 2 powers the assembly view.
+
+## Save six views of one part
+
+Select a mesh in the list and click **↓ Six views**. The PNG shows front, left, back, right, top and oblique projections of that mesh. Each panel is centred independently. The scale bar in metres applies to all six panels. The width and height labels measure the projected extents of the triangle vertices. The bounds table in the inspector uses transformed bounding boxes and can be larger.
+
+These stills always use the complete mesh in its orientation in the loaded file. Highlighting, a cut plane or hiding other parts will leave the image unchanged. No placement JSON is needed to save this sheet.
+
+On a computer without WebGL 2, select a part in the list. The CPU renders one still at a time. Use the camera buttons to switch direction. Each on-screen view fits the selected part to the window. The PNG keeps a common scale. The list, section drawings and paired exports remain available. Very dense single meshes or overlapping triangles can exceed the drawing budget. Open a smaller file or separate the geometry in Blender if a still cannot be drawn.
 
 ## Look inside a part
 
@@ -108,7 +116,7 @@ The viewer is scoped to PCF files. It does not retrieve external buffers or text
 Use Node.js 22 or newer. The synthetic cases are independent of the example and require no package installation.
 
 ```sh
-node --test --test-concurrency=1 tests/inspect-render.test.cjs tests/inspect-extract.test.cjs tests/inspect-section.test.cjs tests/section.test.cjs tests/inspect-selection.test.cjs
+node --test --test-concurrency=1 tests/inspect-render.test.cjs tests/inspect-proof.test.cjs tests/inspect-extract.test.cjs tests/inspect-section.test.cjs tests/section.test.cjs tests/inspect-selection.test.cjs
 ```
 
-The tests cover transforms, instances, depth picking on both sides of a plane, section lines and files, material and geometry checks, single-part, branch and multi-part exports, invalid input, and renderer lifecycle. To check actual shader compilation and download behaviour, run the inspection cover walkthrough in a browser as well.
+The tests cover transforms, instances, six static projections, depth picking on both sides of a plane, section lines and files, material and geometry checks, single-part, branch and multi-part exports, invalid input, and renderer lifecycle. To check actual shader compilation and download behaviour, run the inspection cover walkthrough in a browser as well.
