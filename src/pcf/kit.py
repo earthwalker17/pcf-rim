@@ -256,7 +256,10 @@ def _relative_manifest(doc, manifest, members, rows, part_indices):
         if prior or row.keys() != original.keys():
             restore[key] = [list(original) if row.keys() != original.keys() else None, prior]
         converted.append(row)
-    return dict(manifest, parts=converted), restore
+    local = dict(manifest, parts=converted)
+    # The source can be an installed selection. This file has a local origin.
+    local.pop("pcf_placement", None)
+    return local, restore
 
 
 def _source_data(path, side, doc, manifest, start):

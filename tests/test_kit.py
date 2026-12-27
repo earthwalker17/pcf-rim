@@ -188,6 +188,15 @@ class KitTests(unittest.TestCase):
         self.assertEqual(report["mesh_count"], 2)
         self.assertEqual(report["part_count"], 3)
 
+    def test_local_members_drop_installation_mode_but_join_recovers_it(self):
+        self.manifest["pcf_placement"] = "installed_modules"
+        for row in self.manifest["parts"]:
+            row.update(installed_parent=row["parent"], installed_world=row["world"])
+        self.write_pair()
+        self.pack()
+        self.assertNotIn("pcf_placement", read_manifest(self.dest / "lid.json"))
+        self.assertTrue(join(self.index, self.output)["manifest_byte_identical"])
+
     def test_rotation_and_no_root_transform_on_single_module(self):
         split(self.src, self.side, self.dest, ["port"])
         doc = read_glb(self.dest / "port.glb")

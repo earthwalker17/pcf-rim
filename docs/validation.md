@@ -87,6 +87,13 @@ record still names the sleeve. If the original parent is retained, it remains
 the parent regardless of its evidence label. An omitted non-inferred parent
 starts a separate branch, so the audit never promotes a child across that gap.
 
+The [kit tool](kit.md) adds `"pcf_placement": "installed_modules"` to the
+manifest of a partial module assembly. Every missing direct parent starts a
+separate root, including an inferred parent. All nodes must keep their installed
+world coordinates. The reader checks both installation fields against the
+export itself. Supply `--installed` to verify those fields against the original
+assembly as well.
+
 ## Compare a returned part
 
 A fastener can keep its original bounding box after an edit. To find the actual

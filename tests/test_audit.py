@@ -430,6 +430,47 @@ class MetadataTests(unittest.TestCase):
         with self.assertRaisesRegex(AuditError, "should have parent 'root'"):
             audit(self.doc, self.manifest, installed=full)
 
+    def test_installed_modules_keep_separate_roots_across_inferred_gap(self):
+        full = self.filtered_installation(2)
+        self.manifest["pcf_placement"] = "installed_modules"
+        self.reject("should have parent None")
+        self.nodes[0]["children"] = [2]
+        self.doc["scenes"][0]["nodes"] = [0, 1]
+        self.nodes[1]["matrix"] = translation(7, 1, -2)
+        self.rows[1].update(parent=None, local=translation(7, 1, -2))
+        self.rows[0].pop("bounds")
+        self.assertEqual(audit(self.doc, self.manifest, installed=full)["installation_checked"], 3)
+        self.rows[1]["installed_parent"] = "absent"
+        self.check()
+        with self.assertRaisesRegex(AuditError, "installed_parent"):
+            audit(self.doc, self.manifest, installed=full)
+
+    def test_module_mode_rejects_recentring_and_lost_markers(self):
+        full = self.filtered_installation(0)
+        self.manifest["pcf_placement"] = "installed_modules"
+        self.rows[0].pop("installed_parent")
+        self.reject("installed_parent")
+        self.rows[0]["installed_parent"] = None
+        self.nodes[0].pop("translation")
+        self.rows[0]["local"] = translation()
+        for row in self.rows:
+            row["world"] = row["local"]
+            row.pop("bounds")
+        self.reject("installed_world")
+        self.manifest["pcf_placement"] = "local_module"
+        self.reject("pcf_placement")
+        self.manifest.pop("pcf_placement")
+        self.assertEqual(audit(self.doc, self.manifest, installed=full)["installation_checked"], 3)
+
+    def test_module_mode_keeps_all_retained_direct_mounts(self):
+        self.filtered_installation(0)
+        self.manifest["pcf_placement"] = "installed_modules"
+        self.check()
+        self.manifest.pop("pcf_placement")
+        self.place_a_under_b()
+        self.manifest["pcf_placement"] = "installed_modules"
+        self.reject("should have parent 'root'")
+
     def test_manifest_contract(self):
         for prop, invalid in (
             ("schema_version", True),

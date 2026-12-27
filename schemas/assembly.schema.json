@@ -9,6 +9,10 @@
     "schema_version": {"const": 1},
     "units": {"const": "m"},
     "basis": {"const": "glTF"},
+    "pcf_placement": {
+      "const": "installed_modules",
+      "description": "Each node retains its installed world matrix and both installation fields. An absent direct mount creates an independent root."
+    },
     "parts": {
       "type": "array",
       "minItems": 1,
@@ -17,6 +21,14 @@
         "type": "object",
         "required": ["kind"],
         "properties": {"kind": {"enum": ["part", "batch"]}}
+      }
+    }
+  },
+  "if": {"required": ["pcf_placement"]},
+  "then": {
+    "properties": {
+      "parts": {
+        "items": {"required": ["installed_parent", "installed_world"]}
       }
     }
   },

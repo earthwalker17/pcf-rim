@@ -219,6 +219,8 @@ def _rewrite(doc, manifest, kept, path, start):
         end = aligned(end + view["byteLength"])
     out["buffers"] = [dict(doc["buffers"][0], byteLength=end)]
     result = dict(manifest, parts=[kept[manifest["parts"][i]["id"]] for i in part_ids])
+    # A filtered tree has its own ancestor rules for skipped inferred mounts.
+    result.pop("pcf_placement", None)
     expected = _payload(path, start, doc, maps["bufferViews"])
     return out, result, ranges, expected
 

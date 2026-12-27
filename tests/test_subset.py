@@ -214,6 +214,16 @@ class SubsetTests(unittest.TestCase):
             self.assertEqual(rows[key]["installed_parent"], "sleeve")
             self.assert_local(rows[key], frame(2, y, 4, rotated=True))
 
+    def test_filtering_an_installed_selection_uses_its_own_ancestor_rule(self):
+        self.rotated_sleeve()
+        self.manifest["pcf_placement"] = "installed_modules"
+        for row in self.rows.values():
+            row.update(installed_parent=row["parent"], installed_world=row["world"])
+        self.write_pair()
+        report = subset(self.src, self.side, self.out, omit_inferred=True)
+        self.read_result(report, {"port", "bracket", "screw.a", "screw.b"})
+        self.assertNotIn("pcf_placement", read_manifest(self.json))
+
     def test_omitted_scene_root_promotes_multiple_installed_roots(self):
         self.rotated_sleeve()
         self.rows["port"]["evidence"] = "inferred"

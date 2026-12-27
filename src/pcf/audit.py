@@ -164,6 +164,8 @@ def _manifest(doc):
         raise AuditError("expected schema_version 1")
     if doc.get("units") != "m" or doc.get("basis") != "glTF":
         raise AuditError("expected units 'm' and basis 'glTF' (Y up)")
+    if "pcf_placement" in doc and doc["pcf_placement"] != "installed_modules":
+        raise AuditError("unknown pcf_placement mode")
     parts, parents = {}, {}
     seen = set()
     for i, row in enumerate(_array(doc.get("parts"), "parts", required=True)):
@@ -295,7 +297,20 @@ def _mesh_info(doc, index, key):
     return box, names
 
 
-def _check_installation(parts, order, worlds, installed):
+def _check_placement(parts, worlds):
+    """Disjoint modules keep their absolute frames even if an entire mount is missing."""
+    for key, row in parts.items():
+        if "installed_parent" not in row:
+            raise AuditError(f"{key} is missing installed_parent")
+        original = row["installed_parent"]
+        parent = original if original in parts else None
+        if row["parent"] != parent:
+            raise AuditError(f"{key!r} installed module should have parent {parent!r}")
+        mount = _matrix(row.get("installed_world"), f"{key}.installed_world")
+        _compare(worlds[key], mount, key + ".installed_world")
+
+
+def _check_installation(parts, order, worlds, installed, *, modules=False):
     """Restore an isolated subtree at its original mount and check every node."""
     source, source_order = _manifest(installed)
     source_worlds = {}
@@ -311,7 +326,7 @@ def _check_installation(parts, order, worlds, installed):
         # Other omitted mounts mark the boundary of an independent branch.
         if key in parts:
             retained[key] = key
-        elif row["evidence"] == "inferred":
+        elif not modules and row["evidence"] == "inferred":
             retained[key] = retained.get(row["parent"])
 
     mounts = {}
@@ -328,6 +343,10 @@ def _check_installation(parts, order, worlds, installed):
         target = source_worlds[key]
         mount = _matrix(row.get("installed_world"), f"{key}.installed_world")
         _compare(mount, target, key + ".installed_world")
+        if modules:
+            # An installed root never moves, even if it coincides with the origin.
+            _compare(worlds[key], target, key + ".reinstalled_world")
+            continue
         if parent is not None:
             mounts[key] = mounts[parent]
         elif all(abs(v - w) <= _ABS_TOL for v, w in zip(worlds[key], _IDENTITY)):
@@ -381,8 +400,11 @@ def audit(doc: dict, manifest: dict, *, installed: dict | None = None) -> dict:
         materials.update(actual)
         boxes[key] = _transform_bounds(world, local_box, key)
 
+    modules = manifest.get("pcf_placement") == "installed_modules"
+    if modules:
+        _check_placement(parts, worlds)
     if installed is not None:
-        _check_installation(parts, order, worlds, installed)
+        _check_installation(parts, order, worlds, installed, modules=modules)
 
     # A part's declared box covers its own mesh. Groups cover their subtrees.
     subtrees = {}
