@@ -42,6 +42,35 @@ session. The controls act on the open scene when you use them.
 
 ## Find a part in a large assembly
 
+To open the example with a specific part active, run this command from the
+checkout after building the [sample](quickstart.md).
+
+```sh
+python -B tools/open_blender.py build/cover/access-cover.blend --select lid.screw.02
+```
+
+The launcher fills **PCF ID**, selects the object and tries to frame it in
+a 3D Viewport outside Camera View. Press **N** in the viewport to see the
+**PCF** tab. If the file opens in a camera or another editor, use
+**Select & Frame** in a regular 3D Viewport. Opening a selection leaves
+visibility and the saved file unchanged.
+
+Pass the complete, case-sensitive ID of a part or mounting group. Use 1–60
+ASCII letters, digits, dots, hyphens or underscores, starting with a letter or
+digit. A missing, hidden or unselectable match causes the command to fail.
+Open the file without the selection option to inspect visibility or change
+the active view layer. Save edits to a working copy.
+
+To check the ID without opening a window, use the same launcher in background
+mode. Look for **PCF_SELECT_OK lid.screw.02** and a zero exit status. This
+checks the selected object and sidebar field. Check framing interactively.
+
+```sh
+python -B tools/open_blender.py build/cover/access-cover.blend --select lid.screw.02 --check
+```
+
+### Select from the sidebar
+
 Copy a complete ID from the [offline catalogue](catalog.md) or the manifest's
 `parts` list. Paste it into **PCF ID**. Matching uses the object's `pcf_id`
 property, so a renamed object still works. Case matters. Surrounding whitespace
