@@ -24,8 +24,8 @@ from .kit_io import aligned, binary_start, digest, outputs, require, write_glb, 
 _FORMAT = {5121: "<B", 5123: "<H", 5125: "<I", 5126: "<3f"}
 
 
-def _payload(path, start, doc, keep):
-    """Check the entire source, hashing selected views in destination order."""
+def _payload(path, start, doc, keep, *, arrays_out=None):
+    """Check packed data. Hash selected views and optionally each typed array."""
     limits = {}
     for mesh in doc["meshes"]:
         for prim in mesh["primitives"]:
@@ -44,6 +44,7 @@ def _payload(path, start, doc, keep):
             scalar = index in limits
             lo, hi = [math.inf] * 3, [-math.inf] * 3
             stream.seek(start + view.get("byteOffset", 0))
+            per_array = hashlib.sha256() if arrays_out is not None else None
             remaining = acc["count"]
             while remaining:
                 n = min(8192, remaining)
@@ -51,6 +52,8 @@ def _payload(path, start, doc, keep):
                 require(len(block) == n * fmt.size, "truncated geometry")
                 if i in keep:
                     expected.update(block)
+                if per_array is not None:
+                    per_array.update(block)
                 values = fmt.iter_unpack(block)
                 if scalar:
                     indices = [v for (v,) in values]
@@ -78,6 +81,13 @@ def _payload(path, start, doc, keep):
                         tuple(actual[: len(declared)]) == declared,
                         f"accessor {index} {label} disagrees with binary data",
                     )
+            if per_array is not None:
+                arrays_out[index] = (
+                    acc["type"],
+                    acc["componentType"],
+                    acc["count"],
+                    per_array.digest(),
+                )
             padding = bytes(-view["byteLength"] % 4)
             require(stream.read(len(padding)) == padding, "invalid alignment padding")
             if i in keep:

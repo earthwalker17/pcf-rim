@@ -87,6 +87,54 @@ record still names the sleeve. If the original parent is retained, it remains
 the parent regardless of its evidence label. An omitted non-inferred parent
 starts a separate branch, so the audit never promotes a child across that gap.
 
+## Compare a returned part
+
+A fastener can keep its original bounding box after an edit. To find the actual
+geometry changes, use the [sample](quickstart.md) or two exports of your own.
+Each GLB needs its matching JSON alongside it. Run from the repository root
+with `PYTHONPATH` set to `src`.
+
+```sh
+python -m pcf.changes build/cover/installed.glb build/cover/reassembled.glb --expect lid.screw.02
+python -m pcf.changes build/cover/installed.glb build/cover/lid.glb --root lid --expect lid.screw.02
+python -m pcf.changes build/cover/installed.glb build/cover/screw.glb --root lid.screw.02 --expect lid.screw.02
+```
+
+The first report identifies one changed screw and ten unchanged parts. The
+second covers the lid alone, with one changed part and eight unchanged parts.
+The third examines the screw by itself. The edited screw has 544 triangles
+both times. Its position and normal data change.
+
+Start with the full installed assembly. Use `--root` only if the second file
+contains that exact branch, including all descendants. It may be at the
+origin or its installation position. A kit member split at a downstream mount
+will fail this test. Compare the rejoined assembly in that case.
+
+Repeat `--expect` for every intended edit. Use `--unchanged` for an export
+that should preserve all geometry. Omit both to list changes without setting
+an expectation. The command writes JSON to standard output for a valid pair.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | Comparison succeeded and any expectation matched. |
+| 1 | The geometry changed on a different set of IDs. See `missing` and `unexpected`. |
+| 2 | Invalid input, membership, placement, part description or material change. See standard error. |
+
+The [comparison reader](../src/pcf/changes.py) uses the untextured
+[kit profile](kit.md). It checks the installed frames and branch membership,
+then compares the typed position, normal and index bytes in primitive order.
+It streams each array in blocks and uses a digest for comparison. Reordering
+tables or making a mesh single-user with identical contents is harmless.
+Changing a shared mesh affects every ID that uses it. Reordering vertices,
+changing index widths or retriangulating a surface counts as a change even
+when the silhouette stays the same. Material records per primitive, role,
+module, family, evidence and source must agree. The reader checks the
+parent and mount data, local axis and any support group and contact points.
+A branch at the origin is placed back at its mount before comparing contact
+locations. A change that drops the original installation records also fails.
+Use the standard pair before creating a textured copy. Inspect clearances and contact separately after
+an edit. The comparison cannot tell whether a new shape fits.
+
 ## Export profile
 
 Use a single glTF 2.0 scene with all roots listed and a single embedded geometry

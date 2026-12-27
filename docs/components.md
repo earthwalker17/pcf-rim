@@ -74,6 +74,29 @@ Open `working.blend` and inspect the fit. The selected screw has its own mesh. S
 
 The transfer uses the edited mesh’s local vertex coordinates, topology, mesh data layers and per-face material indices. The working copy always uses the original material datablocks. Shader edits in the component remain local previews. You may reassign faces among existing slots. Keep the slot names, count and order unchanged. New materials, altered shaders, objects, text blocks, scene settings and scripts from the component are excluded.
 
+## Confirm the exported edit
+
+Export the complete lid from the working copy and check it against the
+original installed GLB. Use a new output name and set `PYTHONPATH` to `src`.
+Both commands below assume that the second screw was edited.
+
+```sh
+python tools/run_blender.py blender/assembly_cli.py --open build/cover/working.blend --root lid --origin --export build/cover/working-lid.glb
+python -m pcf.changes build/cover/installed.glb build/cover/working-lid.glb --root lid --expect lid.screw.02
+```
+
+A successful [geometry comparison](validation.md#compare-a-returned-part)
+reports eight unchanged meshes. A missing edit also fails the check. This
+can happen if the export command opened the original scene.
+
+The native installation rules above and the exported comparison answer
+different questions. The installer permits new face assignments within
+existing slots and requires a mesh edit beyond a change of shading alone.
+The comparison examines packed arrays, including exported normals. It
+requires each primitive to keep its original material and order. Use the
+same exporter settings on both sides and check intentional changes to
+material grouping separately.
+
 ## Checks and limits
 
 - Use a local, static PCF assembly of plain mesh objects and empty mounts. Restore detached or exploded parts first. The selected chain requires installed transforms, identity parent inverses, object parenting and mesh-level materials. Apply intended modelling operations before extraction or installation. Constraints, unapplied modifiers, animation data, vertex groups, shape keys, instances, empty material slots and object-level overrides are unsupported.
