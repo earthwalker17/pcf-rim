@@ -194,7 +194,7 @@
       return result;
     }
 
-    const objects = [], ids = new Set(), seen = new Set();
+    const objects = [], tree = new Map(), seen = new Set();
     const roots = doc.scenes[0].nodes;
     check(Array.isArray(roots), "Missing scene roots");
     const queue = roots.map(index => ({index, parent:null, world:null}));
@@ -202,10 +202,11 @@
       const {index, parent, world} = item;
       const node = at(doc.nodes, index, "node");
       const id = field(node.extras?.pcf_id);
-      check(id.trim() && !ids.has(id) && !seen.has(index), "Missing or duplicate PCF ID or parent cycle");
+      check(id.trim() && !tree.has(id) && !seen.has(index), "Missing or duplicate PCF ID or parent cycle");
       check(!node.extensions?.EXT_mesh_gpu_instancing && !("weights" in node || "skin" in node),
         "PCF expects separate nodes for copies of a shared static mesh");
-      ids.add(id);
+      tree.set(id, {id, parent, children:[], mesh:"mesh" in node, count:Number("mesh" in node)});
+      if (parent !== null) tree.get(parent).children.push(id);
       seen.add(index);
       const transform = world ? multiply(world, local(node)) : local(node);
       if ("mesh" in node) {
@@ -220,7 +221,12 @@
       for (const child of children) queue.push({index:child, parent:id, world:transform});
     }
     check(seen.size === doc.nodes.length && objects.length, "Disconnected hierarchy or empty assembly");
-    return objects;
+    // Breadth-first order puts every attachment after its parent. Walking
+    // backwards counts each instance once without storing every ancestry path.
+    for (const {parent,count} of [...tree.values()].reverse()) {
+      if (parent !== null) tree.get(parent).count += count;
+    }
+    return {objects,tree};
   }
 
   // The eye stays at +Z in view space. An orthographic view keeps the scale
@@ -649,7 +655,7 @@
   const defaults = () => ({selected:null, only:false, hidden:new Set(), finish:"material", mark:true});
 
   function create(canvas) {
-    let gpu, disposed = false, scene = [], visible = [], state = defaults();
+    let gpu, disposed = false, scene = [], visible = [], state = defaults(), tree = new Map();
     let [yaw,pitch] = angles.get("quarter");
     let axes = camera(yaw,pitch), center = [0,0,0];
     let width = 1, height = 1, spanX = 1, spanY = 1, zoom = 1, px = 0, py = 0;
@@ -766,10 +772,34 @@
         active();
         const next = readGLB(bytes);
         gpu?.release();
-        scene = visible = next;
+        scene = visible = next.objects;
+        tree = next.tree;
         state = defaults();
         direction("quarter");
         return scene.map(({row}) => row);
+      },
+      // Use the GLB hierarchy, including empty mounts and mesh parents.
+      // A part's ID prefix and its external installation parent can both
+      // differ from the branch it occupies in the open file.
+      branches(id) {
+        active();
+        check(tree.has(id), "Unknown node");
+        const choices = [];
+        for (let node = tree.get(id); node; node = tree.get(node.parent)) {
+          if (node.children.length && node.count) choices.push({id:node.id, count:node.count});
+        }
+        return choices;
+      },
+      members(id) {
+        active();
+        check(tree.has(id), "Unknown node");
+        const queue = [id], result = [];
+        for (const key of queue) {
+          const node = tree.get(key);
+          if (node.mesh) result.push(key);
+          for (const child of node.children) queue.push(child);
+        }
+        return result;
       },
       show(options = {}) {
         active();
@@ -815,6 +845,7 @@
         gpu?.dispose();
         gpu = null;
         scene = visible = [];
+        tree.clear();
         state = defaults();
       },
     };

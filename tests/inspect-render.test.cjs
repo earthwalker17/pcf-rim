@@ -114,6 +114,41 @@ test("matrix and TRS ancestors, shared meshes, duplicate names and distinct stab
   view.dispose();
 });
 
+test("branches follow actual parents across group and mesh nodes, including shared geometry", () => {
+  const view = renderer.create(null);
+  const support = id => ({extras:{pcf_id:id}});
+  const unit = sample([root([1,2,6]), panel("arm.fitting"), {...support("gimbal"),children:[3]},
+    panel("arm",{children:[4,5]}), panel("bolt"), panel("pad"), support("unused")]);
+  view.load(unit);
+  assert.deepEqual(view.branches("pad"), [
+    {id:"arm",count:3}, {id:"gimbal",count:3}, {id:"mount",count:4},
+  ]);
+  assert.deepEqual(view.branches("arm.fitting"), [{id:"mount",count:4}]);
+  assert.deepEqual(view.members("unused"), []);
+  assert.deepEqual(view.members("gimbal"), ["arm","bolt","pad"]);
+  assert.equal(view.branches("arm")[0].id, "arm");
+  const ids = view.members("arm");
+  ids.push("arm.fitting");
+  assert.equal(view.members("arm").length, 3);
+  assert.throws(() => view.load(sample([root([1,1]),panel("broken")])));
+  assert.deepEqual(view.members("mount"), ["arm.fitting","arm","bolt","pad"]);
+  view.load(sample([panel("unit")]));
+  assert.deepEqual(view.branches("unit"), []);
+  assert.throws(() => view.members("mount"), /Unknown node/);
+  assert.throws(() => view.branches("arm"), /Unknown node/);
+  view.dispose();
+  assert.throws(() => view.members("unit"));
+});
+
+test("a separate scene root is never treated as a descendant", () => {
+  const view = renderer.create(canvas());
+  view.load(sample([root([1]),panel("part"),panel("mount.panel")], doc => doc.scenes[0].nodes.push(2)));
+  assert.deepEqual(view.members("mount"), ["part"]);
+  assert.deepEqual(view.branches("mount.panel"), []);
+  assert.equal(view.branches("part")[0].count, 1);
+  view.dispose();
+});
+
 test("front, back, module left, module right and top choose the closest face", () => {
   const view = renderer.create(canvas());
   for (const [axis, rotation, positive, negative] of [
