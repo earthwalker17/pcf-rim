@@ -4,7 +4,7 @@
 /**
  * Pixel-centre visibility for opaque, static PCF triangle meshes.
  *
- * node tools/pick.cjs CAMERA.lens.json OUT.json FILE1.glb [FILE2.glb] [--omit OMIT.json]
+ * node tools/pick.cjs CAMERA.lens.json OUT.json FILE.glb [MORE.glb ...] [--omit OMIT.json]
  *
  * Camera.world is a Blender camera-to-world matrix stored as rows. Camera.plane
  * is the unmodified four-corner view_frame() in local camera space. The map
@@ -411,7 +411,7 @@ class Raster {
 }
 
 function pick(lens, files, omit = []) {
-  check(Array.isArray(files) && files.length >= 1 && files.length <= 2, "Provide one or two GLBs");
+  check(Array.isArray(files) && files.length >= 1, "Provide at least one GLB");
   const raster = new Raster(lens, omit);
   for (const file of files) withGLB(file, (doc, accessor) => raster.add(doc, accessor));
   for (const id of raster.omit) check(raster.seen.has(id), "Unknown omitted ID: " + id);
@@ -424,10 +424,10 @@ function json(file) {
 
 function main(args) {
   const [input, output, ...files] = args;
-  const usage = "Usage: node tools/pick.cjs CAMERA.lens.json OUT.json FILE1.glb [FILE2.glb] [--omit OMIT.json]";
+  const usage = "Usage: node tools/pick.cjs CAMERA.lens.json OUT.json FILE.glb [MORE.glb ...] [--omit OMIT.json]";
   let omit = [];
   if (files.length >= 3 && files.at(-2) === "--omit") omit = json(files.splice(-2)[1]);
-  check(input && output && /\.json$/i.test(output) && [1,2].includes(files.length) &&
+  check(input && output && /\.json$/i.test(output) && files.length >= 1 &&
     files.every(f => /\.glb$/i.test(f)), usage);
   check(!fs.existsSync(output), "Choose a new output JSON path");
   const result = pick(json(input), files, omit);

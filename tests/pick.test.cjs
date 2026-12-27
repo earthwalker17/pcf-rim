@@ -114,6 +114,39 @@ test("two files share depth, every index width and both windings", () => {
   assert.deepEqual(pick(lens(),[background,source],["face"]).ids,["","back"]);
 });
 
+test("three independent assemblies share a pixel grid and an omission list", () => {
+  const base = glb([node("floor",0)], [[square(-4)]]);
+  const cover = glb([node("panel",0,{scale:[.5,1,1]})], [[square(-2)]]);
+  const foreground = glb([node("hook",0,{translation:[-.75,0,0],scale:[.25,1,1]})], [[square(-1)]]);
+  const expected = Array.from({length:48}, (_,i) => ["hook","panel","panel","floor"][(i%8)>>1]);
+  for (const files of [[base,cover,foreground],[foreground,base,cover]]) {
+    assert.deepEqual(decode(pick(lens(),files)),expected);
+    assert.deepEqual(decode(pick(lens(),files,["panel"])),expected.map(v=>v==="panel"?"floor":v));
+  }
+  assert.throws(()=>pick(lens(),[]),/at least one/);
+  assert.throws(()=>pick(lens(),[base,cover,base]),/duplicate/);
+});
+
+test("CLI accepts three paths with a final mask and preserves an existing output", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"pcf-pick-"));
+  const files = ["lens.json","map.json","a.glb","b.glb","c.glb","omit.json"].map(n=>path.join(dir,n));
+  const [camera,output,a,b,c,mask] = files;
+  try {
+    fs.writeFileSync(camera,JSON.stringify(lens()));
+    [a,b,c].forEach((f,i)=>fs.writeFileSync(f,glb([node("p"+i,0)],[[square(i-3)]])));
+    fs.writeFileSync(mask,JSON.stringify(["p2"]));
+    const args = [camera,output,a,b,c,"--omit",mask];
+    main(args);
+    assert.deepEqual(decode(JSON.parse(fs.readFileSync(output,"utf8"))),Array(48).fill("p1"));
+    assert.throws(()=>main(args),/new output/);
+    assert.throws(()=>main([camera,output,"--omit",mask]),/Usage/);
+  } finally {
+    for (const file of files) if (fs.existsSync(file)) fs.unlinkSync(file);
+    fs.rmdirSync(dir);
+  }
+});
+
 test("shared diagonal has deterministic ownership and no cracks", () => {
   const a = glb([node("a",0)],[[{...square(),indices:[0,1,2]}]]);
   const b = glb([node("b",0)],[[{...square(),indices:[3,2,0]}]]);

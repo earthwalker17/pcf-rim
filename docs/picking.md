@@ -42,7 +42,13 @@ For frequent lookups, expand the table into a `Uint16Array` once and address it 
 | `plane` | Four XYZ corners from `camera.data.view_frame(scene=scene)` in camera space. |
 | `type` | Blender camera type, either `ORTHO` or `PERSP`. |
 
-The PCF GLB uses metres and glTF axes. The picker accounts for the axis conversion. The mesh hierarchy must be in its actual visible pose, so use the installed GLB when checking an installed view. An optional second GLB after the first shares the depth buffer and must have distinct IDs. The `--omit` argument takes a path to a JSON list of exact IDs. Omission skips the named geometries and retains the transforms of their descendants. To hide a whole branch, list every member.
+The PCF GLB uses metres and glTF axes. The picker accounts for the axis conversion. The mesh hierarchy must be in its actual visible pose, so use the installed GLB when checking an installed view. Supply additional GLBs in the same world frame to include a stand, tools or other assemblies. Files are read in order and share one depth buffer. Each mesh needs an ID unique across the entire scene. The limit is 65,535 included mesh IDs. At equal depth the first hit wins. The `--omit` argument takes a path to a JSON list of exact IDs. Omission skips the named geometries and retains the transforms of their descendants. To hide a whole branch, list every member.
+
+For a scene built from three installed models, prepare a JSON array such as `["lid.panel"]` and pass its path last. Here the stand and tool are separate files supplied by the operator.
+
+```sh
+node tools/pick.cjs examples/cover.lens.json build/cover/inspection.json build/cover/installed.glb stand.glb tool.glb --omit omit.json
+```
 
 ## Limits
 
