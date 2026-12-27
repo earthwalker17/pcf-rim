@@ -174,10 +174,16 @@
           <button type="button" id="listed" hidden aria-pressed="false" title="List visible parts only" data-ui>Visible only</button>
           <button type="button" data-restore data-ui>Show all</button>
         </div>
-        <label class="search">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
-          <input type="search" id="query" placeholder="Search ID, material or source" aria-label="Search parts" autocomplete="off" spellcheck="false">
-        </label>
+        <div class="part-tools">
+          <label class="search">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+            <input type="search" id="query" placeholder="Search ID, material or source" aria-label="Search parts" autocomplete="off" spellcheck="false">
+          </label>
+          <button type="button" id="selection-open" aria-haspopup="dialog" title="Make a selection across branches">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h8v8H3zM13 13h8v8h-8zM17 4v6m-3-3h6M4 18h6"/></svg>
+            <span data-ui>Combine</span>
+          </button>
+        </div>
         <div id="list" role="group" aria-label="Parts"></div>
         <p id="empty" hidden data-ui>No matching parts.</p>
       </section>
@@ -233,6 +239,43 @@
     </aside>
   </main>
 </div>
+<dialog id="selection-dialog" aria-labelledby="selection-title">
+  <div class="row">
+    <h2 id="selection-title" data-ui>Choose parts</h2>
+    <output id="selection-count" aria-label="Selected parts"></output>
+    <button type="button" id="selection-close" aria-label="Close without applying" autofocus>×</button>
+  </div>
+  <div class="set-actions">
+    <button type="button" id="selection-none" data-ui>Clear</button>
+    <button type="button" id="selection-all" data-ui>All</button>
+    <button type="button" id="selection-visible" data-ui>From view</button>
+    <label><input type="checkbox" id="selection-picked"><span data-ui>Checked only</span></label>
+  </div>
+  <input type="search" id="selection-filter" placeholder="Search parts or use =ID for an exact match" aria-label="Filter parts" autocomplete="off" spellcheck="false">
+  <div class="set-match">
+    <button type="button" id="selection-add" data-ui>Add matches</button>
+    <button type="button" id="selection-remove" data-ui>Remove matches</button>
+    <div>
+      <button type="button" id="selection-prev" aria-label="Previous page">‹</button>
+      <output id="selection-range" aria-label="Matching parts"></output>
+      <button type="button" id="selection-next" aria-label="Next page">›</button>
+    </div>
+  </div>
+  <div class="set-table">
+    <div id="selection-list" role="group" aria-label="Matching parts"></div>
+    <p id="selection-empty" hidden data-ui>No matching parts.</p>
+  </div>
+  <p id="selection-note" data-ui>Whole meshes in this file’s coordinates. The section plane affects only the view.</p>
+  <p id="selection-error" role="alert"></p>
+  <div class="set-bottom">
+    <button type="button" id="selection-apply" data-ui>Show checked</button>
+    <div id="selection-files">
+      <button type="button" id="selection-glb" title="Download checked parts as GLB">↓ GLB</button>
+      <button type="button" id="selection-json" title="Download checked parts as JSON">↓ JSON</button>
+    </div>
+    <p id="selection-pair" data-ui>Add JSON to export.</p>
+  </div>
+</dialog>
 <dialog id="section-dialog" aria-labelledby="section-title">
   <div class="cut-title">
     <h2 id="section-title" data-ui>Section drawing</h2>
@@ -254,6 +297,7 @@
 <script src="inspect-render.js"></script>
 <script src="inspect-extract.js"></script>
 <!-- PCF_LIBRARY -->
+<script src="inspect-selection.js"></script>
 <script src="inspect-plane.js"></script>
 <script src="inspect-ui.js"></script>
 </body>

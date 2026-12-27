@@ -39,6 +39,16 @@
     "No lines at this level. Move the plane or show more parts.": "此位置没有交线。可移动剖面或显示更多零件。",
     "Unable to draw the section. Try isolating a smaller branch.": "无法绘制剖面。请先单独显示较小的分支。",
     "All parts hidden.": "已隐藏全部零件。",
+    "Combine": "组合", "Choose parts": "组合零件", "Selected parts": "已选件数",
+    "Make a selection across branches": "跨分支选择和下载零件", "Close without applying": "放弃选择并关闭",
+    "Clear": "清空", "All": "全选", "From view": "按当前视图", "Checked only": "只看已选",
+    "Filter parts": "筛选零件", "Search parts or use =ID for an exact match": "搜索零件或输入 =ID 精确匹配",
+    "Matching parts": "匹配零件", "Add matches": "选中匹配项", "Remove matches": "取消匹配项",
+    "Next page": "下一页", "Previous page": "上一页",
+    "Show checked": "仅显示已选", "Could not export this set.": "无法导出这组零件。",
+    "Whole meshes in this file’s coordinates. The section plane affects only the view.": "按当前文件坐标导出完整零件。剖切只影响视图。",
+    "Add JSON to export.": "附加 JSON 后可导出。", "Download checked parts as GLB": "下载所选组合 GLB",
+    "Download checked parts as JSON": "下载所选组合 JSON",
     "Search parts": "查找零件", "No matching parts.": "未找到匹配零件。", "Clear selection": "取消选择",
     "Visible only": "只列可见件", "List visible parts only": "零件表只列出三维视图中可见的零件",
     "Subassembly": "子装配", "Subassembly root": "选择子装配根节点", "Save branch": "下载分支",
@@ -365,6 +375,25 @@
     }
     applyVisibility(next);
   };
+  const combinations = globalThis.PCFSelection.create({
+    t, format:integer.format, download,
+    begin() {
+      cached = null;
+      const visible = [...current.index.keys()].filter(id => !hidden.has(id) && (!only || selected === id));
+      return {index:current.index, visible, paired:!!current.manifest};
+    },
+    apply(ids) {
+      const keep = new Set(ids);
+      if (selected && !keep.has(selected)) select(null);
+      query.value = "";
+      visibleList = true;
+      applyVisibility(new Set([...current.index.keys()].filter(id => !keep.has(id))));
+      panel("parts");
+    },
+    extract(ids) {
+      return globalThis.PCFExtract.visible(current.bytes,current.manifest,ids);
+    },
+  });
   for (const button of all("[data-restore]")) button.onclick = () => applyVisibility(new Set());
   $("mark").onclick = () => { mark = !mark; press($("mark"), mark); draw(); };
   for (const button of all("[data-finish]")) button.onclick = () => {
@@ -451,7 +480,8 @@
     event.preventDefault();
   };
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && !$("section-dialog").open && selected && event.target !== query &&
+    if (event.key === "Escape" && !$("section-dialog").open && !$("selection-dialog").open &&
+        selected && event.target !== query &&
         event.target !== $("unit") && event.target !== choice) {
       select(null);
     }
@@ -481,9 +511,25 @@
     } catch (error) {
       notice(error.message);
     }
+    combinations.close();
     current.manifest = parts ? manifest : null;
     cached = null;
   }
+  function download(data, format, name) {
+    const json = format === "json";
+    const file = new Blob([json ? JSON.stringify(data.manifest, null, 2) + "\n" : data.glb],
+      {type: json ? "application/json" : "model/gltf-binary"});
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = name + "." + format;
+    document.body.append(link);
+    try { link.click(); }
+    finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    }
+  }
+
   function save(format, subtree = false) {
     const id = subtree ? choice.value : selected;
     const mode = subtree ? "branch" : "one";
@@ -495,18 +541,8 @@
         cached = null;
         cached = {mode, id, ...globalThis.PCFExtract[mode](current.bytes, current.manifest, id)};
       }
-      const json = format === "json";
-      const file = new Blob([json ? JSON.stringify(cached.manifest, null, 2) + "\n" : cached.glb],
-        {type: json ? "application/json" : "model/gltf-binary"});
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(file);
-      link.download = (subtree ? "branch-" : "part-") + id.replace(/[^A-Za-z0-9_.-]+/g, "_").slice(0,160) + "." + format;
-      document.body.append(link);
-      try { link.click(); }
-      finally {
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-      }
+      const name = (subtree ? "branch-" : "part-") + id.replace(/[^A-Za-z0-9_.-]+/g, "_").slice(0,160);
+      download(cached,format,name);
     } catch (error) {
       notice(subtree ? "Could not save this branch." : "Could not save this part.", error);
     }
@@ -519,6 +555,7 @@
   function open(bytes, manifest, title, unit, part) {
     const rows = viewer.load(bytes);
     plane.reset();
+    combinations.close();
     const total = {materials: new Set(), triangles: 0, bounds: [Array(3).fill(Infinity), Array(3).fill(-Infinity)]};
     const index = new Map(), categories = new Set();
     const fragment = document.createDocumentFragment();
@@ -672,7 +709,10 @@
       ++request;
       busy(false);
       $("unit").value = unit.key;
-      if (part !== selected) select(part, false);
+      if (part !== selected) {
+        combinations.close();
+        select(part, false);
+      }
       else address(true);
     }
   }
