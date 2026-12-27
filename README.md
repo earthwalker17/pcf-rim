@@ -34,6 +34,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Identify a visible part at a pixel in a still | [Static view picker](docs/picking.md) |
 | Validate the hierarchy and installation transforms | [Exchange profile](docs/validation.md) |
 | Check ground contacts and approximate balance | [Support polygon](docs/support.md) |
+| Add UVs and embedded material maps to a display copy | [Portable finishes](docs/surfaces.md) |
 | Control memory during offline still production | [Rendering](docs/rendering.md) |
 | Understand the visual evidence and gaps | [Body references](docs/references/body.md) · [Hangar references](docs/references/hangar.md) |
 
