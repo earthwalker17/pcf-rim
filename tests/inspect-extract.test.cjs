@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const test = require("node:test");
 const vm = require("node:vm");
 const api = require("../tools/inspect-extract.js");
-const {one,branch} = api;
+const {one,branch,visible} = api;
 
 const I = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
 const mount = [0,1,0,0, -1,0,0,0, 0,0,1,0, 10,20,30,1];
@@ -107,7 +107,7 @@ function fixture(mutate = () => {}, indexBytes = 2) {
 
 test("the classic script and CommonJS expose the same synchronous extraction methods", () => {
   assert.strictEqual(globalThis.PCFExtract,api);
-  assert.deepEqual(Object.keys(api).sort(),["branch","one"]);
+  assert.deepEqual(Object.keys(api).sort(),["branch","one","visible"]);
   const browser = {TextEncoder,TextDecoder};
   vm.runInNewContext(fs.readFileSync(require.resolve("../tools/inspect-extract.js"),"utf8"),browser);
   const args = fixture();
@@ -117,6 +117,9 @@ test("the classic script and CommonJS expose the same synchronous extraction met
   const tree = browser.PCFExtract.branch(...args,"piece");
   assert.deepEqual(Buffer.from(tree.glb),Buffer.from(branch(...args,"piece").glb));
   assert.equal(tree.manifest.parts.length,2);
+  const view = browser.PCFExtract.visible(...args,["stud","twin"]);
+  assert.deepEqual(Buffer.from(view.glb),Buffer.from(visible(...args,["twin","stud"]).glb));
+  assert.equal(view.manifest.parts.length,4);
 });
 
 test("isolate one node, keep its mounting record and express bounds and contacts locally", () => {
@@ -488,4 +491,147 @@ test("branch rejects bad selections, broken links, stale bounds and corrupt chil
     (d,r,bin) => { bin.writeFloatLE(9,112); },
     (d,r,bin) => { bin.writeUInt16LE(3,178); },
   ]) assert.throws(() => branch(...fixture(mutate),"piece"));
+});
+
+test("a hidden mesh stays as an empty mounting frame with only its retained subtree's bounds", () => {
+  const [input,m] = assembly(), source = decode(input);
+  m.notes = {units:"metres"};
+  Object.assign(m.parts[1],{role:"sole",support_group:"pad",weight:3});
+  Object.assign(source.doc.nodes[0].extras,{
+    pcf_role:"sole",pcf_support_group:"pad",pcf_weight:3,pcf_contacts:[0,1,0],
+    pcf_axis:[0,1,0],pcf_kind:"part",pcf_contact_points:m.parts[1].contact_points,
+    contact_points:m.parts[1].contact_points,pcf_bounds:m.parts[1].bounds,
+  });
+  Object.assign(source.doc.nodes[3].extras,{pcf_support_group:"pad",pcf_contacts:[1,1,7]});
+  source.doc.scenes[0].name = "Bench";
+  source.doc.extras = {revision:4};
+  const glb = encode(source.doc,source.bin), before = glb.slice(0), snapshot = JSON.stringify(m);
+  const result = visible(glb,m,["stud"]);
+  const {doc,bin} = decode(result.glb);
+  const [root,frame,stud] = result.manifest.parts;
+  assert.deepEqual(result.manifest.parts.map(r => r.id),["fixture","piece","stud"]);
+  assert.deepEqual(doc.scenes,[{nodes:[0],name:"Bench"}]);
+  assert.deepEqual(doc.extras,{revision:4});
+  assert.deepEqual(doc.nodes[0],{...source.doc.nodes[2],children:[1]});
+  assert.deepEqual(doc.nodes[1],{name:"copy",matrix:local,children:[2],extras:{
+    pcf_id:"piece",pcf_parent:"fixture",pcf_evidence:"example",pcf_role:"sole",pcf_axis:[0,1,0],
+    pcf_kind:"group",
+  }});
+  assert.deepEqual(doc.nodes[2].extras,source.doc.nodes[3].extras);
+  assert.deepEqual(root.world,mount);
+  assert.deepEqual(frame.local,local);
+  assert.deepEqual(frame.world,world);
+  assert.deepEqual(frame.installed_world,world);
+  assert.equal(frame.installed_parent,"fixture");
+  assert.equal(frame.kind,"group");
+  assert.deepEqual(frame.materials,[]);
+  for (const key of ["contact_points","support_group","weight"]) assert.ok(!(key in frame));
+  assert.deepEqual(stud,{...m.parts[0],installed_parent:"piece",installed_world:studWorld});
+  assert.deepEqual(root.bounds,stud.bounds);
+  assert.deepEqual(frame.bounds,stud.bounds);
+  assert.notStrictEqual(frame.bounds[0],stud.bounds[0]);
+  assert.notStrictEqual(root.bounds[1],frame.bounds[1]);
+  assert.deepEqual(doc.materials,[{name:"other"}]);
+  assert.equal(doc.meshes.length,1);
+  assert.equal(bin.length,80);
+  assert.ok(!("extensionsUsed" in doc || "extensionsRequired" in doc));
+  assert.deepEqual(one(result.glb,result.manifest,"stud"),one(glb,m,"stud"));
+  assert.deepEqual(visible(result.glb,result.manifest,["stud"]),result);
+  assert.deepEqual(result.manifest.notes,m.notes);
+  frame.notes.tag = "changed";
+  frame.world[0] = 5;
+  result.manifest.notes.units = "changed";
+  stud.contact_points[0][0] = 8;
+  assert.equal(JSON.stringify(m),snapshot);
+  assert.deepEqual(glb,before);
+});
+
+test("scene order is independent of selection order and an excluded child leaves no geometry", () => {
+  const [glb,m] = assembly(), ids = Object.freeze(["piece","twin"]);
+  const result = visible(glb,m,ids);
+  assert.deepEqual(visible(glb,m,["twin","piece"]),result);
+  const {doc,bin} = decode(result.glb);
+  assert.deepEqual(doc.nodes.map(n => n.extras.pcf_id),["fixture","twin","piece"]);
+  assert.deepEqual(doc.nodes[0].children,[1,2]);
+  assert.ok(!("children" in doc.nodes[2]));
+  assert.equal(doc.nodes[1].mesh,doc.nodes[2].mesh);
+  assert.equal(doc.meshes.length,1);
+  assert.equal(doc.accessors.length,4);
+  assert.deepEqual(doc.materials.map(m => m.name),["café","paint"]);
+  assert.deepEqual(doc.extensionsRequired,[emission]);
+  assert.equal(bin.length,116);
+  assert.ok(!bin.includes(decode(glb).bin.subarray(104,140)));
+  const [root,twin,piece] = result.manifest.parts;
+  assert.deepEqual(root.bounds,[[6,19,30],[10,24,36]]);
+  assert.deepEqual(twin.bounds,[[9,19,30],[10,21,32]]);
+  assert.deepEqual(piece.bounds,m.parts[1].bounds);
+  assert.deepEqual(piece.contact_points,m.parts[1].contact_points);
+  const full = visible(glb,m,["stud","piece","twin"]);
+  assert.deepEqual(full.manifest.parts[0].bounds,m.parts[2].bounds);
+  assert.deepEqual(visible(full.glb,full.manifest,ids),result);
+  assert.deepEqual(branch(full.glb,full.manifest,"piece"),branch(glb,m,"piece"));
+});
+
+test("retain distinct scene roots, shared geometry and an external installation parent", () => {
+  const pair = fixture((doc,rows) => {
+    for (const [id,x] of [["free",13],["unused",100]]) {
+      const frame = [...I];
+      frame[12] = x;
+      doc.nodes.push({extras:{pcf_id:id,pcf_parent:""},mesh:0,translation:[x,0,0]});
+      rows.push({...rows[0],id,parent:null,world:frame,local:frame});
+    }
+    doc.scenes[0].nodes = [4,5,2];
+    doc.nodes[1].extras.pcf_parent = rows[3].installed_parent = "omitted";
+  });
+  const result = visible(...pair,["stud","twin","free"]);
+  const {doc} = decode(result.glb), rows = result.manifest.parts;
+  assert.deepEqual(doc.scenes[0].nodes,[0,1]);
+  assert.deepEqual(doc.nodes.map(n => n.extras.pcf_id),["free","fixture","twin","piece","stud"]);
+  assert.deepEqual(rows.map(r => r.id),doc.nodes.map(n => n.extras.pcf_id));
+  assert.deepEqual(doc.nodes[0].translation,[13,0,0]);
+  assert.deepEqual(doc.nodes[1].translation,[10,20,30]);
+  assert.deepEqual(doc.nodes[1].children,[2,3]);
+  assert.deepEqual(doc.nodes[3].children,[4]);
+  assert.ok(!("mesh" in doc.nodes[3]));
+  assert.equal(doc.nodes[0].mesh,doc.nodes[4].mesh);
+  assert.equal(doc.meshes.length,2);
+  assert.deepEqual(rows[0].bounds,[[12,0,8],[14,1,8]]);
+  assert.deepEqual(rows[1].bounds,[[6,19,30],[10,24,42]]);
+  assert.equal(rows[2].parent,"fixture");
+  assert.equal(rows[2].installed_parent,"omitted");
+  assert.deepEqual(rows[2].installed_world,mount);
+  assert.deepEqual(visible(result.glb,result.manifest,["free"]),visible(...pair,["free"]));
+  assert.deepEqual(one(result.glb,result.manifest,"twin"),one(...pair,"twin"));
+});
+
+test("a detached module keeps its scene coordinates, contacts and original installation records", () => {
+  const detached = branch(...assembly(),"piece");
+  const result = visible(detached.glb,detached.manifest,["stud"]);
+  const {rows} = inspectBranch(result,"piece",{piece:null,stud:"piece"});
+  assert.equal(rows.piece.kind,"group");
+  assert.equal(rows.piece.installed_parent,"fixture");
+  assert.deepEqual(rows.piece.installed_world,world);
+  assert.deepEqual(rows.piece.bounds,rows.stud.bounds);
+  assert.deepEqual(rows.stud,detached.manifest.parts[1]);
+  assert.deepEqual(rows.stud.world,studLocal);
+  assert.deepEqual(rows.stud.installed_world,studWorld);
+  assert.deepEqual(rows.stud.contact_points,[[1,1,7],[-1,2,7],[1,3,7]]);
+  assert.deepEqual(one(result.glb,result.manifest,"stud"),one(...assembly(),"stud"));
+  assert.deepEqual(branch(result.glb,result.manifest,"piece"),result);
+});
+
+test("visible requires unique mesh IDs, complete source metadata and valid retained streams", () => {
+  const pair = fixture();
+  for (const ids of [undefined,null,"stud",new Set(["stud"]),[],[null],[" "],["stud",3],
+                     ["stud","stud"],["stud","missing"],["fixture"],["fixture","stud"]]) {
+    assert.throws(() => visible(...pair,ids),/mesh ID/);
+  }
+  const partial = visible(...pair,["stud"]);
+  assert.throws(() => visible(partial.glb,partial.manifest,["piece"]),/mesh ID/);
+  assert.throws(() => visible(pair[0],null,["stud"]),/manifest/);
+  assert.throws(() => visible(...fixture((d,r) => { r[3].world[12]++; }),["stud"]),/world/);
+  assert.throws(() => visible(...fixture((d,r) => { r[1].bounds[0][0]++; }),["stud"]),/bounds/);
+  const corrupt = fixture((d,r,bin) => { bin.writeFloatLE(NaN,12); });
+  assert.throws(() => visible(...corrupt,["stud","twin"]),/vertex/);
+  assert.deepEqual(visible(...corrupt,["stud"]),partial);
 });

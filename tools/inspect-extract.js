@@ -2,11 +2,13 @@
 /**
  * PCFExtract.one(arrayBuffer, manifest, id) -> {glb: ArrayBuffer, manifest}
  * PCFExtract.branch(arrayBuffer, manifest, id) -> {glb: ArrayBuffer, manifest}
+ * PCFExtract.visible(arrayBuffer, manifest, ids) -> {glb: ArrayBuffer, manifest}
  *
- * Export one static mesh or a complete subtree at its root. The JSON describes
- * the entire input GLB, including any mounting groups. Reinstall with the
- * returned installed_world, even when the input was itself a detached module.
- * Both inputs remain unmodified. No files, URLs or application state are read.
+ * Export one mesh or a branch at its root, or a set of complete meshes in the
+ * open scene's coordinates. The JSON describes the entire input GLB, including
+ * any mounting groups. Installation records refer to the original assembly,
+ * even when the input was itself a detached module. Inputs remain unmodified.
+ * No files, URLs or application state are read.
  *
  * Uses the kit's untextured triangle profile, also accepting interleaved
  * float positions and normals. Checks the whole assembly's metadata, then
@@ -240,7 +242,7 @@
     return {bounds,names,streams};
   }
 
-  function match(doc,manifest,id,descendants) {
+  function match(doc,manifest) {
     check(manifest?.schema_version === 1 && manifest.units === "m" && manifest.basis === "glTF" &&
       list(manifest.parts) && manifest.parts.length === doc.nodes.length,
       "Expected the matching complete PCF v1 manifest in glTF metres");
@@ -314,6 +316,10 @@
       }
       if (parent) parent.subtree = union(parent.subtree,union(own,subtree));
     }
+    return order;
+  }
+
+  function subtree(order,id,descendants) {
     const root = order.find(item => item.row.id === id);
     if (!descendants) {
       check(root?.mesh, "Select an existing mesh ID, not a mounting group");
@@ -380,16 +386,23 @@
     return out;
   }
 
-  function extract(doc,data,items) {
+  function extract(doc,data,items,inScene = false) {
     // The parsed GLB is private to this call, so remap its selected records in place.
     const out = {
       asset:doc.asset, scene:0, scenes:[{nodes:[0]}], nodes:[], meshes:[],
       materials:[], accessors:[], bufferViews:[], buffers:[{byteLength:0}],
     };
     const nodes = new Map(items.map(({index},i) => [index,i]));
+    if (inScene) {
+      const scene = doc.scenes[0];
+      const roots = scene.nodes.filter(n => nodes.has(n)).map(n => nodes.get(n));
+      out.scenes = [{...scene,nodes:roots}];
+      out.buffers = [{...doc.buffers[0],byteLength:0}];
+      if ("extras" in doc) out.extras = doc.extras;
+    }
     const meshes = new Map(), streams = new Map();
     for (const {node,mesh} of items) {
-      if (!out.nodes.length) {
+      if (!inScene && !out.nodes.length) {
         for (const key of ["matrix","translation","rotation","scale"]) delete node[key];
       }
       const children = (node.children ?? []).filter(n => nodes.has(n));
@@ -443,12 +456,12 @@
     return write(out,data,streams);
   }
 
-  function placement(items) {
-    const root = items[0], rows = new Map(), subtrees = new Map();
+  function placement(items,source = null) {
+    const root = source ? null : items[0], rows = new Map(), subtrees = new Map();
     let toLocal;
     for (const item of items) {
       const row = JSON.parse(JSON.stringify(item.row));
-      if ("contact_points" in row) {
+      if (root && "contact_points" in row) {
         toLocal ??= contactFrame(root.row.world);
         row.contact_points = row.contact_points.map(toLocal);
       }
@@ -458,29 +471,34 @@
         row.parent = null;
         row.local = I.slice();
         row.world = I.slice();
-      } else {
+      } else if (root) {
         row.world = multiply(rows.get(item.parent).world,row.local);
       }
       // Transform mesh-local boxes directly. Reorienting an already expanded
       // world box would overestimate the bounds of a rotated or skewed group.
-      if (item.mesh) row.bounds = item === root ? item.mesh.bounds : transform(row.world,item.mesh.bounds);
-      else delete row.bounds;
+      if (!item.mesh) delete row.bounds;
+      else if (!root) row.bounds ??= item.own;
+      else row.bounds = item === root ? item.mesh.bounds : transform(row.world,item.mesh.bounds);
       rows.set(item,row);
     }
     for (let i=items.length-1; i>=0; i--) {
       const item = items[i], row = rows.get(item);
-      const box = union(row.bounds,subtrees.get(item));
+      const own = source && item.mesh ? item.own : row.bounds;
+      const box = union(own,subtrees.get(item));
       if (box && !item.mesh) row.bounds = box.map(v => v.slice());
-      if (item !== root) subtrees.set(item.parent,union(subtrees.get(item.parent),box));
+      if (rows.has(item.parent)) subtrees.set(item.parent,union(subtrees.get(item.parent),box));
     }
-    return {schema_version:1,units:"m",basis:"glTF",parts:[...rows.values()]};
+    const result = source ? JSON.parse(JSON.stringify({...source,parts:[]})) :
+      {schema_version:1,units:"m",basis:"glTF"};
+    result.parts = [...rows.values()];
+    return result;
   }
 
   function select(arrayBuffer,manifestObject,id,descendants) {
     check(label(id), descendants ? "Expected a part or group ID" : "Expected a mesh ID");
     const {doc,data} = read(arrayBuffer);
     profile(doc);
-    const items = match(doc,manifestObject,id,descendants);
+    const items = subtree(match(doc,manifestObject),id,descendants);
     return {glb:extract(doc,data,items),manifest:placement(items)};
   }
 
@@ -492,7 +510,50 @@
     return select(arrayBuffer,manifestObject,id,true);
   }
 
-  const api = Object.freeze({one,branch});
+  function emptyMount(item) {
+    item.mesh = null;
+    delete item.node.mesh;
+    item.row = {...item.row,kind:"group"};
+    // Custom properties may mirror the sidecar in node extras. A mount no
+    // longer contributes a contact patch or a weight to a support estimate.
+    for (const metadata of [item.row,item.node.extras]) {
+      for (const key of ["contact_points","support_group","weight","materials","bounds"]) {
+        delete metadata[key];
+        delete metadata["pcf_" + key];
+      }
+      delete metadata.pcf_contacts;
+      if (metadata.pcf_kind === "part") metadata.pcf_kind = "group";
+    }
+    item.row.materials = [];
+  }
+
+  function visible(arrayBuffer,manifestObject,ids) {
+    check(list(ids), "Expected a nonempty array of mesh IDs");
+    const pending = new Set();
+    for (const id of ids) {
+      check(label(id) && !pending.has(id), "Invalid or duplicate mesh ID");
+      pending.add(id);
+    }
+    const {doc,data} = read(arrayBuffer);
+    profile(doc);
+    const order = match(doc,manifestObject), keep = new Set();
+    // One reverse pass marks every needed frame, even on a long shared chain.
+    // A hidden mesh ancestor keeps its original transform as an empty mount.
+    for (let i=order.length-1; i>=0; i--) {
+      const item = order[i], {row,parent} = item;
+      if (pending.delete(row.id)) {
+        check(item.mesh, "Select mesh IDs, not mounting groups");
+        keep.add(item);
+      } else if (!keep.has(item)) continue;
+      else if (item.mesh) emptyMount(item);
+      if (parent) keep.add(parent);
+    }
+    check(!pending.size, "Unknown mesh ID");
+    const items = order.filter(item => keep.has(item));
+    return {glb:extract(doc,data,items,true),manifest:placement(items,manifestObject)};
+  }
+
+  const api = Object.freeze({one,branch,visible});
   globalThis.PCFExtract = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();
