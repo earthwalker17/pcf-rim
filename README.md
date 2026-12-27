@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: MIT -->
+
 # PCF Rim
 
 Tools for building, inspecting and exchanging modular, static mechanical models in Blender. This independent, non-commercial fan project studies **Gipsy Danger** and the maintenance bay in *Pacific Rim* (2013).
@@ -26,6 +28,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Build, inspect, change and reinstall a part | [First inspection](docs/quickstart.md) |
 | Locate an exact ID, isolate a branch or restore a mount | [Blender sidebar](docs/sidebar.md) |
 | Partition the model and rebuild it from the modules | [Self-contained GLB kit](docs/kit.md) |
+| Place selected modules at their original mounts | [Assemble part of a kit](docs/kit.md#assemble-selected-modules) |
 | Remove branches or omit inferred geometry for a GLB reader | [Partial assemblies](docs/subsets.md) |
 | Edit one mesh on a low-memory workstation | [Lightweight native components](docs/components.md) |
 | Extract a washer from one screw and return it | [Shell separation](docs/pieces.md) |
