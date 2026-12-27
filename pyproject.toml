@@ -9,6 +9,7 @@ dependencies = []
 
 [project.optional-dependencies]
 profile = ["psutil>=6"]
+surface = ["numpy>=2", "Pillow>=11"]
 render = ["numpy>=2", "OpenEXR>=3.3", "opencolorio>=2.4", "Pillow>=11"]
 
 [project.scripts]
