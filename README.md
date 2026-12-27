@@ -12,7 +12,7 @@ The character study and service bay use this same workflow. Their shape data, re
 
 ## Try it in two commands
 
-From a checkout with **Python 3.10+** and **Blender 4.5 LTS** available, run the following commands. Set `BLENDER` to the executable path if the launcher cannot find it.
+From a checkout with **Python 3.10+** and **Blender 4.5 LTS** available, run the following commands. Set `BLENDER` to the executable path if the launcher cannot find it. Use a fresh example folder and save personal edits elsewhere. Running the example again replaces files with the same names.
 
 ```sh
 python tools/run_blender.py blender/assembly_cli.py --sample build/cover
@@ -28,6 +28,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Partition the model and rebuild it from the modules | [Self-contained GLB kit](docs/kit.md) |
 | Remove branches or omit inferred geometry for a GLB reader | [Partial assemblies](docs/subsets.md) |
 | Edit one mesh on a low-memory workstation | [Lightweight native components](docs/components.md) |
+| Extract a washer from one screw and return it | [Shell separation](docs/pieces.md) |
 | Bring several edits into a working copy or a lit scene | [Merge mesh edits](docs/merge.md) |
 | Search parts, mounting frames and evidence offline | [Parts catalogue](docs/catalog.md) |
 | Inspect surfaces and save a single part or a complete branch | [Offline 3D inspector](docs/inspection.md) |

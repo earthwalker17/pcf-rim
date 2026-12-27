@@ -83,8 +83,10 @@ Use **Combine** beside the search field in **Parts**. The checkboxes start with 
 
 1. Open the two installed cover files. Click **Combine** and **Clear**.
 2. Filter by `=port.frame` and click **Add matches**. Repeat for `=lid.screw.02` and `=lid.screw.03`. The equals sign makes an ID match exact. Searches are case insensitive. Changing the search preserves earlier choices.
-3. Review the three rows with **Checked only**. **Show checked** displays the chosen meshes. **From view** restores the set that was active when the dialog opened. **Add matches** and **Remove matches** work across every page of search results.
-4. Inside **Combine**, save GLB and JSON. Keep matching downloads together under `build`. Reopen the pair in another viewer or check the installation from the command line.
+3. Delete the text in the filter field. **Clear** would remove all checks. Turn on **Checked only** and confirm you see the frame and both screws. Download GLB and JSON in this dialog. Keep both files together under `build`.
+4. Use **Show checked** to see the three meshes in context. **Show all** resets the view. If you reopen **Combine**, the initial checks follow the new view. **From view** restores the checks present when the dialog opened. **Add matches** and **Remove matches** work across every page of results.
+
+Reopen the pair in another viewer or check the installation from the command line.
 
 ```powershell
 $env:PYTHONPATH = "src"
