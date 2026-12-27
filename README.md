@@ -30,6 +30,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Edit one mesh on a low-memory workstation | [Lightweight native components](docs/components.md) |
 | Extract a washer from one screw and return it | [Shell separation](docs/pieces.md) |
 | Bring several edits into a working copy or a lit scene | [Merge mesh edits](docs/merge.md) |
+| Check which meshes changed after an edit | [Compare a returned part](docs/validation.md#compare-a-returned-part) |
 | Search parts, mounting frames and evidence offline | [Parts catalogue](docs/catalog.md) |
 | Inspect surfaces and save a single part or a complete branch | [Offline 3D inspector](docs/inspection.md) |
 | Identify a visible part at a pixel in a still | [Static view picker](docs/picking.md) |

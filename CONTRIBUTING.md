@@ -21,6 +21,9 @@ python tools/run_blender.py --threads 1 tests/blender_piece_cli_smoke.py
 python tools/kit.py split build/cover/installed.glb build/cover/installed.json build/test-kit --roots port lid lid.screw.02
 python tools/kit.py join build/test-kit/kit.json build/test-install.glb
 python -m pcf.audit build/test-install.glb build/test-install.json
+python -B tools/open_blender.py build/cover/access-cover.blend --select lid.screw.02 --check
+python -B -m pcf.changes build/cover/installed.glb build/test-install.glb --unchanged
+python -B -m pcf.changes build/cover/installed.glb build/cover/lid.glb --root lid --expect lid.screw.02
 python tools/subset.py build/cover/installed.glb build/cover/installed.json build/test-open.glb --drop lid
 python -m pcf.audit build/test-open.glb build/test-open.json --installed build/cover/installed.json
 ```
