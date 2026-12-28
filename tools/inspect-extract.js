@@ -3,6 +3,7 @@
  * PCFExtract.one(arrayBuffer, manifest, id) -> {glb: ArrayBuffer, manifest}
  * PCFExtract.branch(arrayBuffer, manifest, id) -> {glb: ArrayBuffer, manifest}
  * PCFExtract.visible(arrayBuffer, manifest, ids) -> {glb: ArrayBuffer, manifest}
+ * PCFExtract.inspect(arrayBuffer, manifest = null) -> {mapped, images, materials}
  *
  * Export one mesh or a branch at its root, or a set of complete meshes in the
  * open scene's coordinates. The JSON describes the entire input GLB, including
@@ -10,15 +11,16 @@
  * even when the input was itself a detached module. Inputs remain unmodified.
  * No files, URLs or application state are read.
  *
- * Uses the kit's untextured triangle profile, also accepting interleaved
- * float positions, normals and UV0. Checks the whole assembly's metadata, then
- * reads vertex and index values only for the selected meshes.
+ * Handles the kit's triangles, optional UV0 and the embedded RGB8 maps and
+ * tangent frames from pcf.surface and pcf.decal. Checks all metadata and PNG
+ * containers, then reads vertex and index values only for the selected meshes.
  */
 (() => {
   "use strict";
 
   const I = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
   const EMISSION = "KHR_materials_emissive_strength";
+  const COAT = "KHR_materials_clearcoat";
   const EVIDENCE = new Set(["design", "example", "film", "production", "product", "inferred"]);
   const LIMIT = 64 * 1024 * 1024;
   const align = n => Math.ceil(n / 4) * 4;
@@ -34,7 +36,7 @@
   }
 
   function at(table, index, name) {
-    check(integer(index) && index < table.length, "Invalid " + name + " index");
+    check(Array.isArray(table) && integer(index) && index < table.length, "Invalid " + name + " index");
     return table[index];
   }
 
@@ -156,14 +158,117 @@
     return box(min,max);
   }
 
-  function profile(doc) {
+  // The two PCF writers emit IHDR, one or more IDAT chunks and IEND. Verify
+  // that exact envelope in place. No decoder, image allocation or URL lookup
+  // is involved. CRC covers the chunk type and its data, not decoded pixels.
+  const crc = new Uint32Array(256);
+  for (let i=0; i<256; i++) {
+    let v = i;
+    for (let k=0; k<8; k++) v = (v >>> 1) ^ (v & 1 ? 0xedb88320 : 0);
+    crc[i] = v;
+  }
+
+  function png(data, start, length) {
+    const end = start + length;
+    check(length >= 57 && data.getUint32(start) === 0x89504e47 &&
+      data.getUint32(start+4) === 0x0d0a1a0a, "Invalid PNG signature or size");
+    const bytes = new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
+    let compressed = 0, header = 0;
+    for (let p=start+8; p+12<=end;) {
+      const n = data.getUint32(p), tag = data.getUint32(p+4), next = p+12+n;
+      check(next <= end, "PNG chunk outside image view");
+      if (p === start+8) {
+        check(n === 13 && tag === 0x49484452, "Expected PNG IHDR");
+        const width = data.getUint32(p+8), height = data.getUint32(p+12);
+        check(width > 0 && width <= 8192 && height > 0 && height <= 8192 &&
+          data.getUint32(p+16) === 0x08020000 && bytes[p+20] === 0,
+        "Expected a non-interlaced RGB8 PNG up to 8192 pixels on each axis");
+      } else if (tag === 0x49444154) {
+        for (let j=0; j<n && compressed+j<2; j++) header = 256*header + bytes[p+8+j];
+        compressed += n;
+      } else {
+        check(tag === 0x49454e44 && !n && next === end && compressed >= 8 &&
+          (header & 0x0f20) === 0x0800 && header < 0x8000 && header % 31 === 0,
+        "Invalid PNG chunks or compression header");
+      }
+      let v = -1;
+      for (let j=p+4; j<next-4; j++) v = (v >>> 8) ^ crc[(v ^ bytes[j]) & 255];
+      check((~v >>> 0) === data.getUint32(next-4), "Invalid PNG checksum");
+      if (tag === 0x49454e44) return;
+      p = next;
+    }
+    throw new Error("Missing PNG end marker");
+  }
+
+  function fields(item,keys,what) {
+    check(record(item) && Object.keys(item).every(k => keys.includes(k)),
+      "Unsupported " + what + " fields");
+  }
+
+  function images(doc,data) {
+    if (!doc.images && !doc.textures && !doc.samplers) return;
+    check(list(doc.images) && list(doc.textures), "Missing embedded images or textures");
+    for (const item of doc.samplers ?? []) {
+      fields(item,["name","extras","minFilter","magFilter","wrapS","wrapT"],"sampler");
+      const {wrapS=10497,wrapT=10497,minFilter=9987,magFilter=9729} = item;
+      check([wrapS,wrapT].every(x => [33071,33648,10497].includes(x)) &&
+        [9728,9729].includes(magFilter) && [9728,9729,9984,9985,9986,9987].includes(minFilter),
+      "Invalid sampler");
+    }
+    for (const item of doc.textures) {
+      fields(item,["name","extras","source","sampler"],"texture");
+      at(doc.images,item.source,"image");
+      if ("sampler" in item) at(doc.samplers,item.sampler,"sampler");
+    }
+    const pictures = new Set();
+    for (const item of doc.images) {
+      fields(item,["name","extras","mimeType","bufferView"],"embedded image");
+      check(item.mimeType === "image/png", "Expected an embedded PNG");
+      const view = at(doc.bufferViews,item.bufferView,"image view");
+      fields(view,["name","extras","buffer","byteOffset","byteLength"],"image view");
+      pictures.add(view);
+    }
+    // Disallow geometry pointing inside a map, including through a second
+    // bufferView. Repeated image references may use the same view.
+    for (const acc of doc.accessors) {
+      check(!pictures.has(at(doc.bufferViews,acc.bufferView,"accessor view")),
+        "Image view used as an accessor");
+    }
+    const offset = v => v.byteOffset === undefined ? 0 : v.byteOffset;
+    const ordered = doc.bufferViews.slice().sort((a,b) => offset(a) - offset(b));
+    let last = 0, pictureEnd = 0;
+    for (const view of ordered) {
+      const start = offset(view), length = view.byteLength, end = start + length;
+      check(view.buffer === 0 && integer(start) && integer(length) && length > 0 &&
+        end <= data.byteLength && start >= pictureEnd, "Invalid or overlapping buffer view");
+      if (pictures.has(view)) {
+        check(start % 4 === 0 && start >= last, "Unaligned or overlapping image view");
+        png(data,start,length);
+        pictureEnd = end;
+      }
+      last = Math.max(last,end);
+    }
+  }
+
+  function bindings(mat) {
+    const refs = [], pbr = mat.pbrMetallicRoughness ?? {};
+    for (const key of ["baseColorTexture","metallicRoughnessTexture"]) {
+      if (key in pbr) refs.push(pbr[key]);
+    }
+    if ("normalTexture" in mat) refs.push(mat.normalTexture);
+    return refs;
+  }
+
+  function profile(doc,data) {
     const tables = ["scenes","nodes","meshes","materials","accessors","bufferViews","buffers"];
+    for (const key of ["images","textures","samplers"]) if (key in doc) tables.push(key);
     const keys = new Set(["asset","scene","extensionsUsed","extensionsRequired","extras",...tables]);
-    check(Object.keys(doc).every(k => keys.has(k)), "Expected static, untextured GLB data");
+    check(Object.keys(doc).every(k => keys.has(k)), "Expected static PCF GLB data");
     const {extensionsUsed = [], extensionsRequired = []} = doc;
     for (const names of [extensionsUsed,extensionsRequired]) {
-      check(Array.isArray(names) && names.every(name => name === EMISSION) &&
-        names.length <= 1 && names.length <= extensionsUsed.length, "Unsupported GLB extension");
+      check(Array.isArray(names) && new Set(names).size === names.length &&
+        names.every(name => [EMISSION,COAT].includes(name) && extensionsUsed.includes(name)),
+      "Unsupported or undeclared GLB extension");
     }
     check(!doc.asset.extensions && doc.scene === 0 && doc.scenes?.length === 1 &&
       list(doc.scenes[0]?.nodes), "Expected one static scene");
@@ -171,11 +276,23 @@
       check(list(doc[key]) && doc[key].every(row => record(row) &&
         (key === "materials" || !("extensions" in row))), "Invalid or extended GLB " + key);
     }
+    images(doc,data);
     for (const mat of doc.materials) {
       const {pbrMetallicRoughness:pbr = {}, extensions = {}} = mat;
-      check(label(mat.name) && record(pbr) && record(extensions) && !pbr.extensions &&
-        ![...Object.keys(mat),...Object.keys(pbr)].some(key => key.endsWith("Texture")),
-        "Expected named, untextured materials");
+      check(label(mat.name) && record(pbr) && record(extensions) && !("extensions" in pbr) &&
+        Object.keys(mat).every(k => !k.endsWith("Texture") || k === "normalTexture") &&
+        Object.keys(pbr).every(k => !k.endsWith("Texture") ||
+          k === "baseColorTexture" || k === "metallicRoughnessTexture"),
+      "Expected named PCF materials with supported textures");
+      for (const info of bindings(mat)) {
+        const keys = ["index","texCoord","extras"];
+        if (info === mat.normalTexture) keys.push("scale");
+        fields(info,keys,"material texture");
+        at(doc.textures,info.index,"material texture");
+        check((!("texCoord" in info) || info.texCoord === 0) &&
+          (!("scale" in info) || Number.isFinite(info.scale) && info.scale >= 0),
+        "Invalid material texture coordinates or scale");
+      }
       const {baseColorFactor = [1,1,1,1], metallicFactor = 1, roughnessFactor = 1} = pbr;
       const {emissiveFactor = [0,0,0], alphaMode = "OPAQUE", alphaCutoff = 0.5,
         doubleSided = false} = mat;
@@ -185,9 +302,17 @@
         ["OPAQUE","BLEND","MASK"].includes(alphaMode) && typeof doubleSided === "boolean" &&
         Number.isFinite(alphaCutoff) && alphaCutoff >= 0, "Invalid material factors");
       for (const [key,ext] of Object.entries(extensions)) {
-        check(key === EMISSION && extensionsUsed.includes(key) && record(ext) &&
-          (!("emissiveStrength" in ext) || Number.isFinite(ext.emissiveStrength) &&
-            ext.emissiveStrength >= 0), "Unsupported material extension");
+        check(extensionsUsed.includes(key), "Undeclared material extension");
+        if (key === EMISSION) {
+          fields(ext,["emissiveStrength","extras"],"material extension");
+          check(!("emissiveStrength" in ext) || Number.isFinite(ext.emissiveStrength) &&
+            ext.emissiveStrength >= 0, "Invalid material emissive strength");
+        } else {
+          fields(ext,["clearcoatFactor","clearcoatRoughnessFactor","extras"],"clearcoat");
+          const {clearcoatFactor=0,clearcoatRoughnessFactor=0} = ext;
+          check([clearcoatFactor,clearcoatRoughnessFactor].every(v =>
+            Number.isFinite(v) && v >= 0 && v <= 1), "Invalid material clearcoat factors");
+        }
       }
     }
   }
@@ -197,13 +322,14 @@
     const view = at(doc.bufferViews,acc.bufferView,"buffer view");
     const {byteOffset:start = 0, byteLength:length} = view;
     const {byteOffset:offset = 0, count, componentType:type} = acc;
-    const indices = kind === "indices", uv = kind === "TEXCOORD_0";
-    const width = indices ? ({5121:1,5123:2,5125:4})[type] : uv ? 8 : 12;
+    const indices = kind === "indices";
+    const components = kind === "TEXCOORD_0" ? 2 : kind === "TANGENT" ? 4 : 3;
+    const width = indices ? ({5121:1,5123:2,5125:4})[type] : components * 4;
     const {byteStride:stride = width} = view;
     check(!("sparse" in acc) && (!("normalized" in acc) || acc.normalized === false) &&
       integer(count) && count > 0 &&
       (indices ? integer(type) && width && acc.type === "SCALAR" && !("byteStride" in view)
-        : type === 5126 && acc.type === (uv ? "VEC2" : "VEC3")),
+        : type === 5126 && acc.type === "VEC" + components),
       "Invalid dense " + kind + " accessor");
     const unit = indices ? width : 4;
     check(view.buffer === 0 && integer(start) && integer(offset) && integer(length) &&
@@ -220,17 +346,23 @@
     for (const p of mesh.primitives) {
       check(record(p) && !("targets" in p || "extensions" in p) &&
         (!("mode" in p) || p.mode === 4) && record(p.attributes) &&
-        Object.keys(p.attributes).every(k => k === "POSITION" || k === "NORMAL" || k === "TEXCOORD_0"),
-        "Expected static triangles with positions and optional normals and UV0");
-      names.add(at(doc.materials,p.material,"material").name);
+        Object.keys(p.attributes).every(k => ["POSITION","NORMAL","TEXCOORD_0","TANGENT"].includes(k)),
+        "Expected static triangles with positions and optional normals, UV0 and tangents");
+      const mat = at(doc.materials,p.material,"material");
+      names.add(mat.name);
+      check(!bindings(mat).length || "TEXCOORD_0" in p.attributes, "Mapped primitive needs UV0");
+      check(!mat.normalTexture || "TANGENT" in p.attributes, "Normal map needs tangents");
+      check(!("TANGENT" in p.attributes) ||
+        "NORMAL" in p.attributes && "TEXCOORD_0" in p.attributes, "Tangent needs normals and UV0");
       const pos = accessor(doc,p.attributes.POSITION,"POSITION");
       streams.set(pos.index,pos);
       bounds = union(bounds,box(pos.acc.min,pos.acc.max));
-      for (const kind of ["NORMAL","TEXCOORD_0"]) {
+      for (const kind of ["NORMAL","TEXCOORD_0","TANGENT"]) {
         if (!(kind in p.attributes)) continue;
         const stream = accessor(doc,p.attributes[kind],kind);
         check(stream.acc.count === pos.acc.count,
-          kind === "NORMAL" ? "Mismatched normal count" : "Mismatched UV0 count");
+          kind === "NORMAL" ? "Mismatched normal count" :
+            kind === "TANGENT" ? "Mismatched tangent count" : "Mismatched UV0 count");
         if (!streams.has(stream.index)) streams.set(stream.index,stream);
       }
       let count = pos.acc.count;
@@ -362,7 +494,52 @@
     }
   }
 
-  function write(doc, data, streams) {
+  function validateFrame(data,tangent,normal) {
+    // PCF normals allow a 5e-4 length error. Check the paired frame, since
+    // the same tangent accessor may be used with different normal arrays.
+    let p = tangent.start, q = normal.start;
+    for (let i=0; i<tangent.acc.count; i++, p+=tangent.stride, q+=normal.stride) {
+      const x = data.getFloat32(p,true), y = data.getFloat32(p+4,true);
+      const z = data.getFloat32(p+8,true), sign = data.getFloat32(p+12,true);
+      const a = data.getFloat32(q,true), b = data.getFloat32(q+4,true), c = data.getFloat32(q+8,true);
+      check((sign === 1 || sign === -1) && Math.abs(x*x+y*y+z*z-1) <= .001001 &&
+        Math.abs(a*a+b*b+c*c-1) <= .001001 && Math.abs(a*x+b*y+c*z) <= .0005,
+        "Invalid tangent frame");
+    }
+  }
+
+  function collectMaps(doc,out) {
+    // Walk only the retained materials. Preserve shared images, samplers and
+    // buffer views by remapping each original table index exactly once.
+    const copies = [], seen = {
+      textures:new Map(), images:new Map(), samplers:new Map(), bufferViews:new Map(),
+    };
+    function include(key,index) {
+      const map = seen[key];
+      if (map.has(index)) return map.get(index);
+      const row = doc[key][index], table = out[key] ??= [];
+      map.set(index,table.length);
+      table.push(row);
+      if (key === "textures") {
+        row.source = include("images",row.source);
+        if ("sampler" in row) row.sampler = include("samplers",row.sampler);
+      } else if (key === "images") {
+        row.bufferView = include("bufferViews",row.bufferView);
+      } else if (key === "bufferViews") {
+        const dst = out.buffers[0].byteLength;
+        copies.push({start:row.byteOffset ?? 0,dst,length:row.byteLength});
+        row.byteOffset = dst;
+        out.buffers[0].byteLength = align(dst + row.byteLength);
+      }
+      return map.get(index);
+    }
+    for (const mat of out.materials) {
+      for (const info of bindings(mat)) info.index = include("textures",info.index);
+    }
+    return copies;
+  }
+
+  function write(doc, data, streams, copies) {
     const json = new TextEncoder().encode(JSON.stringify(doc));
     const size = align(json.length), bin = 20+size, length = doc.buffers[0].byteLength;
     check(size <= LIMIT && bin+8+length < 2**32, "Extracted part exceeds GLB limits");
@@ -385,6 +562,9 @@
           for (let k=0; k<width; k++) bytes[dst++] = source[p+k];
         }
       }
+    }
+    for (const {start,dst,length} of copies) {
+      bytes.set(source.subarray(start,start+length),bin+8+dst);
     }
     return out;
   }
@@ -431,7 +611,7 @@
     for (const [index,stream] of streams) {
       const {acc,width,kind} = stream, length = width * acc.count;
       check(end+length <= data.byteLength + 3*streams.size, "Overlapping geometry exceeds input size");
-      validate(data,stream);
+      if (kind !== "TANGENT") validate(data,stream);
       arrays.set(index,out.accessors.length);
       acc.bufferView = out.bufferViews.length;
       delete acc.byteOffset;
@@ -441,8 +621,17 @@
       end = align(end+length);
     }
     out.buffers[0].byteLength = end;
+    const checked = new Set();
     for (const mesh of out.meshes) {
       for (const p of mesh.primitives) {
+        const {TANGENT,NORMAL} = p.attributes;
+        if (TANGENT !== undefined) {
+          const pair = TANGENT + "/" + NORMAL;
+          if (!checked.has(pair)) {
+            validateFrame(data,streams.get(TANGENT),streams.get(NORMAL));
+            checked.add(pair);
+          }
+        }
         if (!materials.has(p.material)) {
           materials.set(p.material,out.materials.length);
           out.materials.push(doc.materials[p.material]);
@@ -452,11 +641,12 @@
         if ("indices" in p) p.indices = arrays.get(p.indices);
       }
     }
-    if (out.materials.some(m => m.extensions?.[EMISSION])) {
-      out.extensionsUsed = [EMISSION];
-      if (doc.extensionsRequired?.includes(EMISSION)) out.extensionsRequired = [EMISSION];
-    }
-    return write(out,data,streams);
+    const used = (doc.extensionsUsed ?? []).filter(k => out.materials.some(m => m.extensions?.[k]));
+    const required = (doc.extensionsRequired ?? []).filter(k => used.includes(k));
+    if (used.length) out.extensionsUsed = used;
+    if (required.length) out.extensionsRequired = required;
+    const copies = collectMaps(doc,out);
+    return write(out,data,streams,copies);
   }
 
   function placement(items,source = null) {
@@ -497,10 +687,24 @@
     return result;
   }
 
+  function inspect(arrayBuffer,manifestObject = null) {
+    // Preflight never builds a second GLB. The actual extraction still checks
+    // each retained vertex stream and triangle index before writing any data.
+    const {doc,data} = read(arrayBuffer);
+    profile(doc,data);
+    if (manifestObject === null) {
+      for (const mesh of doc.meshes) meshInfo(doc,mesh);
+    } else {
+      match(doc,manifestObject);
+    }
+    return {mapped:doc.materials.some(m => bindings(m).length > 0),
+      images:doc.images?.length ?? 0,materials:doc.materials.length};
+  }
+
   function select(arrayBuffer,manifestObject,id,descendants) {
     check(label(id), descendants ? "Expected a part or group ID" : "Expected a mesh ID");
     const {doc,data} = read(arrayBuffer);
-    profile(doc);
+    profile(doc,data);
     const items = subtree(match(doc,manifestObject),id,descendants);
     return {glb:extract(doc,data,items),manifest:placement(items)};
   }
@@ -538,7 +742,7 @@
       pending.add(id);
     }
     const {doc,data} = read(arrayBuffer);
-    profile(doc);
+    profile(doc,data);
     const order = match(doc,manifestObject), keep = new Set();
     // One reverse pass marks every needed frame, even on a long shared chain.
     // A hidden mesh ancestor keeps its original transform as an empty mount.
@@ -556,7 +760,7 @@
     return {glb:extract(doc,data,items,true),manifest:placement(items,manifestObject)};
   }
 
-  const api = Object.freeze({one,branch,visible});
+  const api = Object.freeze({one,branch,visible,inspect});
   globalThis.PCFExtract = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

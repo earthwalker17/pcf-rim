@@ -107,7 +107,7 @@ function fixture(mutate = () => {}, indexBytes = 2) {
 
 test("the classic script and CommonJS expose the same synchronous extraction methods", () => {
   assert.strictEqual(globalThis.PCFExtract,api);
-  assert.deepEqual(Object.keys(api).sort(),["branch","one","visible"]);
+  assert.deepEqual(Object.keys(api).sort(),["branch","inspect","one","visible"]);
   const browser = {TextEncoder,TextDecoder};
   vm.runInNewContext(fs.readFileSync(require.resolve("../tools/inspect-extract.js"),"utf8"),browser);
   const args = fixture();
@@ -255,7 +255,7 @@ test("check the complete pair, including sibling metadata and graph integrity", 
   ]) assert.throws(() => one(...fixture(mutate),"piece"));
 });
 
-test("reject external, textured, animated and unsupported compressed resources", () => {
+test("reject external, dangling texture, animated and unsupported compressed resources", () => {
   for (const mutate of [
     d => { d.buffers[0].uri = "other.bin"; },
     d => { d.images = [{uri:"image.png"}]; },
