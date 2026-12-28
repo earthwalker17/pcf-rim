@@ -54,4 +54,7 @@ The branch check should recover ten mounting frames. See [validation](validation
 ```sh
 npm install --no-save --no-package-lock --ignore-scripts gltf-validator@2.0.0-dev.3.10
 node tools/check_khronos.cjs build/cover/installed.glb build/cover/lid.glb build/cover/screw.glb build/cover/reassembled.glb
+node --test tests/check-khronos.test.cjs
 ```
+
+The checker emits one JSON record per file. It counts all diagnostics by code and shows up to eight errors or warnings. It exits with an error if validation reports errors or stops early. Check `numWarnings` separately. A blank [paint layout](painting.md) can have thousands of `UNUSED_OBJECT` notices for texture coordinates before any image uses them. All checks run even when the notices fill several screens.

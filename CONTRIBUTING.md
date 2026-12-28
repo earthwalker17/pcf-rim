@@ -33,6 +33,8 @@ python -m pcf.audit build/test-open.glb build/test-open.json --installed build/c
 
 Choose fresh output names for subsequent runs. The core Python tests use only the standard library. The sidebar, component, merge and shell tests run inside Blender and write temporary scenes. Optional render dependencies are described in [the rendering notes](docs/rendering.md).
 
+With the optional [glTF validator](docs/quickstart.md#independent-checks) installed, run `node --test tests/check-khronos.test.cjs`. A sample with 135 unused UV attributes must still report the final deliberate accessor error. These two tests skip when the validator is absent.
+
 To check [portable material copies](docs/surfaces.md), install the `surface` extra and run `python -B -W error -m unittest discover -s tests/optional`. Try the finish example on the installed cover. Verify the resulting GLB with the independent validator and compare its manifest against the original.
 
 For the [paint workbench](docs/painting.md), run `node --test --test-concurrency=1 tests/paint-raster.test.cjs tests/paint-sheet.test.cjs tests/paint-extract.test.cjs` and use the cover walkthrough. Make a fill on one of the linked screws in a separate copy. Check the native readback, the shared instances, the JSON report and the portable version in an independent glTF reader. Exercise template exports, part links and both page languages at desktop and phone widths.
