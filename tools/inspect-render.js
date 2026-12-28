@@ -108,16 +108,20 @@
     // Packed attributes alias the input. Only interleaved or unaligned views
     // need decoding. Cache by accessor to avoid duplicating shared buffers.
     const arrays = new Map();
-    function read(index, indices = false) {
+    function read(index, format = "VEC3", expectedCount) {
       const acc = at(doc.accessors, index, "accessor");
       const bv = at(doc.bufferViews, acc.bufferView, "buffer view");
-      const type = acc.componentType, n = acc.count;
-      check(!acc.sparse && !acc.normalized && natural(n) && n > 0 &&
-        (indices ? acc.type === "SCALAR" && [5121,5123,5125].includes(type)
-          : acc.type === "VEC3" && type === 5126), "Unsupported triangle accessor");
+      const type = acc.componentType, n = acc.count, indices = format === "SCALAR";
+      check(!acc.sparse && !acc.normalized && natural(n) && n > 0 && acc.type === format &&
+        (indices ? [5121,5123,5125].includes(type) : type === 5126), "Unsupported triangle accessor");
+      if (format === "VEC2") {
+        check(!("sparse" in acc) && (acc.normalized === undefined || acc.normalized === false) &&
+          n === expectedCount, "Invalid UV0 accessor or count");
+      }
       if (arrays.has(index)) return arrays.get(index);
       const Type = {5121:Uint8Array, 5123:Uint16Array, 5125:Uint32Array, 5126:Float32Array}[type];
-      const width = indices ? 1 : 3, step = Type.BYTES_PER_ELEMENT, packed = width*step;
+      const width = indices ? 1 : format === "VEC2" ? 2 : 3;
+      const step = Type.BYTES_PER_ELEMENT, packed = width*step;
       const off = acc.byteOffset ?? 0, base = bv.byteOffset ?? 0, stride = bv.byteStride ?? packed;
       check(bv.buffer === 0 && natural(base) && natural(off) && natural(bv.byteLength) &&
         natural(stride) && stride >= packed && stride <= 252 && !(stride % step) &&
@@ -125,6 +129,16 @@
         base + bv.byteLength <= size && off + (n-1)*stride + packed <= bv.byteLength &&
         !bv.extensions?.EXT_meshopt_compression, "Invalid or compressed buffer view");
       const pos = start + base + off;
+      if (format === "VEC2") {
+        // UV0 travels with the source GLB. Check it once without making an
+        // interleaved copy or sending extra attributes to the GPU.
+        for (let i = 0, p = pos; i < n; i++, p += stride) {
+          if (!Number.isFinite(view.getFloat32(p, true)) ||
+              !Number.isFinite(view.getFloat32(p+4, true))) throw new Error("Non-finite UV0");
+        }
+        arrays.set(index, null);
+        return null;
+      }
       let data;
       if (stride === packed && (bytes.byteOffset + pos) % step === 0) {
         data = new Type(bytes.buffer, bytes.byteOffset + pos, n*width);
@@ -169,7 +183,10 @@
           "Expected uncompressed static triangles");
         const position = read(p.attributes?.POSITION);
         const normal = p.attributes.NORMAL === undefined ? null : read(p.attributes.NORMAL);
-        const indices = p.indices === undefined ? null : read(p.indices, true);
+        if (p.attributes.TEXCOORD_0 !== undefined) {
+          read(p.attributes.TEXCOORD_0, "VEC2", position.length/3);
+        }
+        const indices = p.indices === undefined ? null : read(p.indices, "SCALAR");
         const count = indices ? indices.length : position.length/3;
         check(!normal || normal.length === position.length, "Invalid normal count");
         check(count % 3 === 0, "Invalid triangle count");

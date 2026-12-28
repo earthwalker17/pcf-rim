@@ -11,7 +11,7 @@
  * No files, URLs or application state are read.
  *
  * Uses the kit's untextured triangle profile, also accepting interleaved
- * float positions and normals. Checks the whole assembly's metadata, then
+ * float positions, normals and UV0. Checks the whole assembly's metadata, then
  * reads vertex and index values only for the selected meshes.
  */
 (() => {
@@ -197,13 +197,14 @@
     const view = at(doc.bufferViews,acc.bufferView,"buffer view");
     const {byteOffset:start = 0, byteLength:length} = view;
     const {byteOffset:offset = 0, count, componentType:type} = acc;
-    const indices = kind === "indices";
-    const width = indices ? ({5121:1,5123:2,5125:4})[type] : 12;
+    const indices = kind === "indices", uv = kind === "TEXCOORD_0";
+    const width = indices ? ({5121:1,5123:2,5125:4})[type] : uv ? 8 : 12;
     const {byteStride:stride = width} = view;
     check(!("sparse" in acc) && (!("normalized" in acc) || acc.normalized === false) &&
       integer(count) && count > 0 &&
       (indices ? integer(type) && width && acc.type === "SCALAR" && !("byteStride" in view)
-        : type === 5126 && acc.type === "VEC3"), "Invalid dense " + kind + " accessor");
+        : type === 5126 && acc.type === (uv ? "VEC2" : "VEC3")),
+      "Invalid dense " + kind + " accessor");
     const unit = indices ? width : 4;
     check(view.buffer === 0 && integer(start) && integer(offset) && integer(length) &&
       start + length <= doc.buffers[0].byteLength && start % unit === 0 && offset % unit === 0 &&
@@ -219,16 +220,18 @@
     for (const p of mesh.primitives) {
       check(record(p) && !("targets" in p || "extensions" in p) &&
         (!("mode" in p) || p.mode === 4) && record(p.attributes) &&
-        Object.keys(p.attributes).every(k => k === "POSITION" || k === "NORMAL"),
-        "Expected static triangles with positions and optional normals");
+        Object.keys(p.attributes).every(k => k === "POSITION" || k === "NORMAL" || k === "TEXCOORD_0"),
+        "Expected static triangles with positions and optional normals and UV0");
       names.add(at(doc.materials,p.material,"material").name);
       const pos = accessor(doc,p.attributes.POSITION,"POSITION");
       streams.set(pos.index,pos);
       bounds = union(bounds,box(pos.acc.min,pos.acc.max));
-      if ("NORMAL" in p.attributes) {
-        const normal = accessor(doc,p.attributes.NORMAL,"NORMAL");
-        check(normal.acc.count === pos.acc.count, "Mismatched normal count");
-        if (!streams.has(normal.index)) streams.set(normal.index,normal);
+      for (const kind of ["NORMAL","TEXCOORD_0"]) {
+        if (!(kind in p.attributes)) continue;
+        const stream = accessor(doc,p.attributes[kind],kind);
+        check(stream.acc.count === pos.acc.count,
+          kind === "NORMAL" ? "Mismatched normal count" : "Mismatched UV0 count");
+        if (!streams.has(stream.index)) streams.set(stream.index,stream);
       }
       let count = pos.acc.count;
       if ("indices" in p) {
@@ -345,7 +348,7 @@
           width === 2 ? data.getUint16(p,true) : data.getUint32(p,true);
         check(n < limit && n !== 2**(8*width)-1, "Invalid triangle index");
       } else {
-        for (let j=0; j<3; j++) {
+        for (let j=0; j<width/4; j++) {
           const n = data.getFloat32(p+4*j,true);
           check(Number.isFinite(n), "Non-finite vertex data");
           min[j] = Math.min(min[j],n);
