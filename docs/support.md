@@ -78,3 +78,71 @@ stderr. Exit 2 indicates an I/O or command usage error.
 **These are static geometric estimates.** The calculation does not measure
 actual mass distribution, contact forces, friction, structural strength or
 dynamic balance. A positive result cannot certify physical stability.
+
+## Measure the projected triangles
+
+Use `pcf.footprint` on the neutral installed GLB and the matching JSON. It
+reads the binary positions and indices. The earlier `pcf.support` command
+uses just the installation data, so the two checks can expose a stale
+contact list after a mesh edit.
+
+Run from the repository root. Choose a model with its floor at glTF Y = 0.
+The quick-start inspection cover is a component with its own origin.
+
+```powershell
+$env:PYTHONPATH = "src"
+python -B -m pcf.footprint installed.glb --out build/floor.json
+python -B -m unittest discover -s tests -p "test_footprint.py"
+python -B -m unittest discover -s tests -p "test_planar.py"
+```
+
+The tool reads a same-stem JSON by default. Use `--manifest` if it has a
+different name. Standard Python suffices. Existing output files are preserved.
+
+1. Each placed mesh contributes its actual triangle areas after the full
+   hierarchy of transforms. Linked instances count at their own placements.
+   Every triangle contributes its three-vertex centroid times its area.
+   Summing those moments and dividing by total area gives `center_xyz`.
+   This assumes a uniform surface weight, including hidden surfaces and
+   repeated geometry. Thin trim can contribute as much as a thicker plate.
+2. A contact face needs three vertex heights within 0.0001 m of the floor
+   and a positive projected area. Adjust the height limit with
+   `--tolerance` in metres. A single low vertex or edge adds no pad area.
+   This checks the exported pose. It does not cut an intersecting part to
+   create a new contact face.
+3. The report records the measured faces under `patches`, regardless of
+   labels. Where a model has marked soles, the check flags any missing
+   or unexpected patches. A material or normal seam can split vertices
+   without changing the measured surface.
+4. `projected_area_m2` counts every projected triangle.
+   `union_area_m2` counts each covered location once. The difference,
+   `repeated_area_m2`, includes each extra layer in a stack. Touching at
+   an edge or a corner contributes no repeated area. The union test uses
+   integer orientation tests and rational clipping on the binary coordinates.
+   It uses a sweep on X to narrow down candidate pairs. Large sets of
+   overlapping triangles can take longer.
+5. `hull_area_m2` includes gaps between the pads. The signed margin uses
+   the projected surface centre and this hull. None of these areas is a
+   measured pressure distribution.
+
+The command prints a summary. `--out` also saves the individual surface
+records and projected triangle coordinates. Treat this report as model
+data when reviewing distribution rights. Exit 0 means no flagged issue.
+Exit 1 reports floor penetration, missing or unexpected pads, overlap
+between distinct parts, a missing polygon or a non-positive margin.
+Repeats within a single modelled part are reported separately. Exit 2
+indicates invalid input, file errors or incorrect usage.
+
+To combine the surface centres for a subset, pass the selected records
+to `pcf.footprint.combine`. The result has the subset’s total area and
+its centre in the same world frame.
+
+```python
+import json
+from pathlib import Path
+from pcf.footprint import combine
+
+study = json.loads(Path("build/floor.json").read_text(encoding="utf8"))
+pads = combine(study["parts"][uid] for uid in study["patches"])
+print(pads)
+```
