@@ -62,11 +62,20 @@ def _log_tail(stream):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument(
+        "--priority",
+        choices=("below-normal", "normal"),
+        help="Windows worker priority. Defaults to PCF_BLENDER_PRIORITY or below-normal",
+    )
     parser.add_argument("--profile", type=Path, help="New JSON file for memory metrics")
     parser.add_argument("--log", type=Path, help="New file for Blender output and errors")
     parser.add_argument("script", type=Path)
     parser.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
+    if args.priority is None:
+        args.priority = os.getenv("PCF_BLENDER_PRIORITY", "below-normal")
+        if args.priority not in ("normal", "below-normal"):
+            parser.error("PCF_BLENDER_PRIORITY must be normal or below-normal")
     if not args.script.is_file():
         parser.error("No such Blender script")
     if args.threads < 1:
@@ -119,7 +128,12 @@ def main(argv=None):
 def _run(args, cmd, log, profile):
     start = time.monotonic()
     metrics = {"script": args.script.name, "threads": args.threads}
+    flag = "BELOW_NORMAL_PRIORITY_CLASS"
+    if args.priority == "normal":
+        flag = "NORMAL_PRIORITY_CLASS"
     if profile:
+        if hasattr(subprocess, flag):
+            metrics["windows_priority"] = args.priority
         initial = psutil.virtual_memory().available
         low = initial
         peak = 0
@@ -130,8 +144,7 @@ def _run(args, cmd, log, profile):
         stdout=log,
         stderr=subprocess.STDOUT,
         env={**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1"},
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0),
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, flag, 0),
     ) as worker:
         try:
             print(f"Blender pid {worker.pid}", flush=True)

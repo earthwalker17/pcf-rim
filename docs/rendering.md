@@ -21,7 +21,7 @@ that would use one output file as a directory for the other. Keep these paths
 separate from the script's own inputs and outputs. To repeat the example, also
 choose a fresh sample directory.
 
-The profile includes startup and shutdown. The launcher samples available memory every quarter second. Windows also provides a peak working set counter. It runs Blender below normal priority on Windows and leaves other processes alone.
+The profile includes startup and shutdown. The launcher samples available memory every quarter second. Windows also provides a peak working set counter. On Windows the launcher defaults to below-normal priority for the Blender process. If it makes little progress during other work, put `--priority normal` before the script path. For a batch, set `PCF_BLENDER_PRIORITY` to `normal` in that terminal. The command-line choice takes precedence. The profile records the requested Windows priority at launch. Other processes and power settings stay unchanged. On other platforms both choices use the host's default scheduling.
 
 With `--log`, Blender's output and errors go to the same file. The launcher
 prints a JSON summary and returns the worker's exit code. On a nonzero exit

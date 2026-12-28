@@ -34,9 +34,11 @@ class LauncherTest(unittest.TestCase):
             patch.object(launcher, "executable", return_value="mock-blender"),
             patch.object(launcher.subprocess, "Popen", self.start),
             patch.object(launcher.time, "sleep"),
+            patch.dict(launcher.os.environ, {}),
         ):
             substitution.start()
             self.addCleanup(substitution.stop)
+        launcher.os.environ.pop("PCF_BLENDER_PRIORITY", None)
 
     def run_job(self, *options, memory=None):
         args = [*map(str, options), str(self.script), "--log", "script-option"]
@@ -68,6 +70,30 @@ class LauncherTest(unittest.TestCase):
         metrics = json.loads(self.out.getvalue().splitlines()[-1])
         self.assertEqual(set(metrics), {"script", "threads", "exit_code", "elapsed_s"})
         self.assertEqual((metrics["threads"], metrics["script"]), (1, self.script.name))
+
+    def test_worker_priority_default_override_and_explicit_choice(self):
+        with (
+            patch.object(subprocess, "CREATE_NO_WINDOW", 8, create=True),
+            patch.object(subprocess, "NORMAL_PRIORITY_CLASS", 4, create=True),
+            patch.object(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 2, create=True),
+        ):
+            self.assertEqual(self.run_job(), 0)
+            self.assertEqual(self.start.call_args.kwargs["creationflags"], 10)
+            launcher.os.environ["PCF_BLENDER_PRIORITY"] = "normal"
+            self.assertEqual(self.run_job("--profile", self.profile, memory=self.memory), 0)
+            self.assertEqual(self.start.call_args.kwargs["creationflags"], 12)
+            profile = json.loads(self.profile.read_text(encoding="utf8"))
+            self.assertEqual(profile["windows_priority"], "normal")
+            self.assertEqual(self.run_job("--priority", "below-normal"), 0)
+            self.assertEqual(self.start.call_args.kwargs["creationflags"], 10)
+            self.assertNotIn("--priority", self.start.call_args.args[0])
+
+    def test_invalid_priority_creates_no_output(self):
+        self.reject("--priority", "high", "--log", self.log)
+        launcher.os.environ["PCF_BLENDER_PRIORITY"] = "realtime"
+        self.reject("--log", self.log)
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.run_job("--priority", "normal"), 0)
 
     def test_profile_requires_psutil_before_log_creation(self):
         self.reject("--log", self.log, "--profile", self.profile)
