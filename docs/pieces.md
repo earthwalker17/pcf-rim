@@ -42,9 +42,20 @@ To lift a multi-shell part, repeat `--seed` once per distinct shell. For example
 python tools/run_blender.py --threads 1 blender/piece_cli.py install $source build/washer-edited.blend --id $id --piece $piece --out build/returned.blend
 python tools/run_blender.py --threads 1 blender/assembly_cli.py --open build/returned.blend --export build/returned.glb
 python -m pcf.audit build/returned.glb build/returned.json --installed build/cover/installed.json
+python -m pcf.changes build/cover/installed.glb build/returned.glb --expect lid.screw.02
 ```
 
-The returned cover again has 13 nodes. Seven screws still share their mesh. The edited screw has its own data and the same installation frame. Passing the untouched split copy to `install` restores the original geometry and sharing. To edit a shell in a [native component](components.md), first install it back into that component. Then return the component to the assembly using the original screw ID.
+The audit checks all 13 installation frames. The [geometry comparison](validation.md#compare-a-returned-part)
+should identify only the original screw ID as changed. The temporary washer
+ID disappears when the screw is restored. Seven screws still share their
+mesh. If you installed the untouched split copy, expect the original
+geometry and sharing. Use `--unchanged` in place of `--expect lid.screw.02`.
+
+For a shell separated inside a [native component](components.md), keep
+both source files unchanged. Run `piece_cli.py install` against the original
+component first. Then pass the original full assembly and that newly returned
+component to `component_cli.py install` with the original screw ID. Export
+the full result for the two checks above.
 
 ## Scope of the checks
 

@@ -8,10 +8,12 @@ Keep the original file unchanged. The component records its SHA-256 digest, root
 
 ## Extract one or several branches
 
-Start with the [inspection cover](quickstart.md). Choose fresh output paths for each run.
+Use the [inspection cover](quickstart.md) in `build/cover`. If you already
+made the sample, keep the exact source file used for extraction. The
+`--sample` command protects previous examples by checking for existing
+outputs first. For a first run, use a fresh directory. Choose new output paths for each extraction.
 
 ```sh
-python tools/run_blender.py blender/assembly_cli.py --sample build/cover
 python tools/run_blender.py blender/component_cli.py extract build/cover/access-cover.blend --root lid build/cover/lid-edit.blend --root lid.screw.02 build/cover/screw-edit.blend
 ```
 
@@ -84,6 +86,7 @@ that edit in a fresh copy of the complete assembly, run the following command.
 python tools/run_blender.py blender/component_cli.py install build/cover/access-cover.blend build/subset.blend --id lid.screw.02 --out build/from-subset.blend
 ```
 
+[Check the complete assembly](#confirm-the-exported-edit) using `build/from-subset.blend`.
 To return several changes, use [merge](merge.md#declare-all-geometry-changes)
 with one `--edit FILE ID` per changed mesh. You can combine this file with
 other components from the same unchanged source.
@@ -97,22 +100,25 @@ skipping an intervening mesh, [assemble selected GLB modules](kit.md#assemble-se
 
 ## Edit one part
 
-1. Open `screw-edit.blend` and select the screw. If working in `lid-edit.blend` instead, select just one screw and use **Object → Relations → Make Single User → Object Data** before editing. Check that only the chosen screw changes.
-2. Enter **Edit Mode**. Select a few head vertices and move them a small amount along the local axis. Leave the origin and the object transform in place.
-3. Return to **Object Mode** and save the component. Keep the IDs, parents, mounting frames, anchor objects and material slot order intact. Use the edited component as the second input to `install`.
-
-The [sidebar](sidebar.md) is optional. To use **Split Shared Mesh** in an interactive Blender session, let the launcher load the file and register the trusted script.
+Open the extracted lid with screw 02 selected. The launcher registers the
+[sidebar](sidebar.md) for this session.
 
 ```sh
-python tools/open_blender.py build/cover/lid-edit.blend
+python tools/open_blender.py build/cover/lid-edit.blend --select lid.screw.02
 ```
+
+1. With only `lid.screw.02` selected, use **Split Shared Mesh** or **Object → Relations → Make Single User → Object Data**. The other seven screws should still share their mesh.
+2. Enter **Edit Mode**. Select a few head vertices and move them slightly along local Y. Leave the origin and object transform in place.
+3. Return to **Object Mode** and save `lid-edit.blend`. Keep the IDs, parents, mounting frames, anchor objects and material slot order intact.
 
 Opening a script with **Text → Open** can leave an external text data-block in the saved file. The component tool refuses files with those dependencies. Launching the panel as above avoids adding the text block. If you already opened the script in the Text Editor, remove its text data-block before saving the component. Keep automatic script execution disabled.
 
-For the extraction example, install the edited screw from `screw-edit.blend`.
+Pass the file you edited as the second input to `install`. If you worked
+on the isolated screw in `screw-edit.blend`, use that file in place of
+`lid-edit.blend`. The isolated screw already has its own mesh.
 
 ```sh
-python tools/run_blender.py blender/component_cli.py install build/cover/access-cover.blend build/cover/screw-edit.blend --id lid.screw.02 --out build/cover/working.blend
+python tools/run_blender.py blender/component_cli.py install build/cover/access-cover.blend build/cover/lid-edit.blend --id lid.screw.02 --out build/cover/working.blend
 ```
 
 Open `working.blend` and inspect the fit. The selected screw has its own mesh. Seven screws still share the original mesh. The object name, parent and placement are preserved. If the original mesh had only one user, the replacement takes its name. For a shared mesh the original keeps its name and other users. The new private mesh gets a separate name.
@@ -121,18 +127,29 @@ The transfer uses the edited mesh’s local vertex coordinates, topology, mesh d
 
 ## Confirm the exported edit
 
-Export the complete lid from the working copy and check it against the
-original installed GLB. Use a new output name and set `PYTHONPATH` to `src`.
-Both commands below assume that the second screw was edited.
+Choose the check for the working copy you created. Both examples assume
+only screw 02 changed. Set `$env:PYTHONPATH = "src"` in PowerShell or
+`export PYTHONPATH=src` in a POSIX shell.
+
+For the [grouped regions](#group-selected-regions-in-one-file), export
+the full assembly after installation. The [geometry comparison](validation.md#compare-a-returned-part)
+should report ten unchanged parts.
+
+```sh
+python tools/run_blender.py blender/assembly_cli.py --open build/from-subset.blend --export build/from-subset.glb
+python -m pcf.changes build/cover/installed.glb build/from-subset.glb --expect lid.screw.02
+```
+
+For the [extracted component](#edit-one-part), check the complete lid
+branch from `working.blend`. Expect eight unchanged parts.
 
 ```sh
 python tools/run_blender.py blender/assembly_cli.py --open build/cover/working.blend --root lid --origin --export build/cover/working-lid.glb
 python -m pcf.changes build/cover/installed.glb build/cover/working-lid.glb --root lid --expect lid.screw.02
 ```
 
-A successful [geometry comparison](validation.md#compare-a-returned-part)
-reports eight unchanged meshes. A missing edit also fails the check. This
-can happen if the export command opened the original scene.
+A missing edit also fails the check. This can happen if the export
+command opened the original scene.
 
 The native installation rules above and the exported comparison answer
 different questions. The installer permits new face assignments within

@@ -28,13 +28,17 @@ python tools/run_blender.py blender/merge_edits.py build/cover/access-cover.blen
 ```
 
 The result has two independent screw meshes. The other six screws still
-share one mesh. To re-export a placement manifest and inspect the assembly
-outside Blender, run this command. Open the resulting GLB and JSON in the
-[offline inspector](inspection.md).
+share one mesh. Export the full assembly and [check both edits](validation.md#compare-a-returned-part).
+Set `$env:PYTHONPATH = "src"` in PowerShell or `export PYTHONPATH=src` in a POSIX shell.
 
 ```sh
 python tools/run_blender.py blender/assembly_cli.py --open build/two-changes.blend --export build/two-changes.glb
+python -m pcf.changes build/cover/installed.glb build/two-changes.glb --expect lid.screw.02 --expect lid.screw.05
 ```
+
+Expect two changed parts and nine unchanged parts. Open the resulting GLB
+and JSON in the [offline inspector](inspection.md) to check the fit. The
+comparison also checks materials, so use the original finishes for this test.
 
 ## Reuse the changes under different lighting
 
@@ -58,7 +62,8 @@ change elsewhere on the destination need not be lost.
 
 - Supply one `--edit FILE ID` per changed mesh. You may name the same file
   more than once when it contains several edits. Use a unique ID for each.
-  Both extracted branches and [partitioned regions](components.md) work.
+  You can use extracted branches, partitioned regions and
+  [grouped components](components.md#group-selected-regions-in-one-file).
 - Overlapping branches can contain unchanged copies of a neighbour. Change
   that neighbour in at most one file and declare the change there. Make each
   selected mesh single-user before editing linked geometry.
