@@ -6,6 +6,12 @@ Use Blender 4.5 LTS and the [background launcher](../tools/run_blender.py). Work
 
 Keep the original file unchanged. The component records its SHA-256 digest, root ID and format version. A byte-for-byte copy of the original works. Saving a new revision changes the digest, even if the revision only changes a note. Extract again from that revision before editing. The digest catches mix-ups and stale files. It cannot authenticate an untrusted file.
 
+Close or pause other writers to the input files. The component, piece and
+merge commands compare file digests around the final copy. If the source
+changes at a checkpoint, the command stops and attempts to withdraw the
+outputs it created. It uses exclusive creation for new files. These checks
+do not lock the source, make a batch of writes atomic or cover a power loss.
+
 ## Extract one or several branches
 
 Use the [inspection cover](quickstart.md) in `build/cover`. If you already
@@ -131,6 +137,12 @@ keep one active render layer named `PCF Paint`. Geometry edits can include
 a new layout. The tool checks the triangle corners of the edited mesh for
 inverted, collapsed or overlapping UVs. Inspect the fit of any pre-existing
 artwork before using it on a changed layout.
+
+The installer keeps any recorded contact points on the original object.
+It warns when a returned mesh has `pcf_contacts`. For a sole or foot pad,
+export the installed assembly and [check its floor faces](support.md#measure-the-projected-triangles)
+with `python -m pcf.footprint path/to/working.glb`. A matching manifest
+alone cannot show whether those points still touch the edited surface.
 
 ## Confirm the exported edit
 

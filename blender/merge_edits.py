@@ -7,6 +7,7 @@ scene supplies its own material datablocks and any surrounding environment.
 """
 
 import argparse
+import hashlib
 import json
 import sys
 from collections import Counter
@@ -178,6 +179,106 @@ def _check_destination(parts, expected):
     component._compare(None, expected, component._records(chain, set(chain), set()))
 
 
+# Geometry, face slots and UV coordinates have separate checks. Selection
+# and temporary viewport hiding belong to the local editing session.
+_SKIP = {
+    "position",
+    ".edge_verts",
+    ".corner_vert",
+    ".corner_edge",
+    "material_index",
+    "sharp_face",
+    "sharp_edge",
+    "uv_seam",
+    ".select_vert",
+    ".select_edge",
+    ".select_poly",
+    ".hide_vert",
+    ".hide_edge",
+    ".hide_poly",
+}
+_FIELDS = {
+    "BOOLEAN": ("value", 1, "b"),
+    "INT": ("value", 1, "i"),
+    "INT8": ("value", 1, "b"),
+    "FLOAT": ("value", 1, "f"),
+    "FLOAT2": ("vector", 2, "f"),
+    "FLOAT_VECTOR": ("vector", 3, "f"),
+    "FLOAT_COLOR": ("color", 4, "f"),
+    "BYTE_COLOR": ("color", 4, "f"),
+}
+
+
+def _mesh_details(mesh, uid):
+    """Describe data a whole-mesh swap could overwrite in a separate destination."""
+
+    def digest(records, field, width=1, code="b"):
+        return hashlib.sha256(component._values(records, field, width, code)).digest()
+
+    result = {
+        "smooth faces": digest(mesh.polygons, "use_smooth"),
+        "sharp edges": digest(mesh.edges, "use_edge_sharp"),
+        "UV seams": digest(mesh.edges, "use_seam"),
+    }
+    if mesh.has_custom_normals:
+        result["custom normals"] = digest(mesh.corner_normals, "vector", 3, "f")
+    if mesh.color_attributes:
+        colors = mesh.color_attributes
+        result["color roles"] = (colors.active_color_name, colors.default_color_name)
+    uv = {prefix + layer.name for layer in mesh.uv_layers for prefix in ("", ".vs.", ".es.")}
+    for layer in mesh.attributes:
+        name = layer.name
+        if name in _SKIP or name in uv:
+            continue
+        if name in {"custom_normal", ".custom_normal"} and mesh.has_custom_normals:
+            continue  # Compared in the resolved corner frame above.
+        spec = _FIELDS.get(layer.data_type)
+        if spec is None:
+            raise ValueError(f"Cannot compare {layer.data_type} attribute {name!r} on {uid}")
+        result[f"attribute {name!r}"] = (layer.domain, layer.data_type, digest(layer.data, *spec))
+    for key, value in mesh.items():
+        if hasattr(value, "to_list"):
+            value = value.to_list()
+        elif hasattr(value, "to_dict"):
+            value = value.to_dict()
+        try:
+            encoded = json.dumps(value, sort_keys=True, allow_nan=False).encode()
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"Cannot compare mesh property {key!r} on {uid}") from error
+        result[f"property {key!r}"] = hashlib.sha256(encoded).digest()
+    return result
+
+
+def _details(parts, selected):
+    cache, result = {}, {}
+    for uid in sorted(selected):
+        mesh = parts[uid].data
+        if mesh not in cache:
+            cache[mesh] = _mesh_details(mesh, uid)
+        result[uid] = cache[mesh]
+    return result
+
+
+def _check_details(before, after):
+    for uid, previous in before.items():
+        current = after[uid]
+        for field in sorted(previous.keys() | current.keys()):
+            if previous.get(field) != current.get(field):
+                raise ValueError(f"Destination {field} differs from extraction source: {uid}")
+
+
+def _require_layers(before, after):
+    """A retopology can change values and counts. Keep the named shader inputs."""
+    for uid, original in before.items():
+        for field, value in original.items():
+            if field.startswith("attribute "):
+                if after[uid].get(field, ())[:2] != value[:2]:
+                    raise ValueError(f"Missing or incompatible {field} on replacement: {uid}")
+            elif field == "custom normals" or field.startswith("property "):
+                if field not in after[uid]:
+                    raise ValueError(f"Missing {field} on replacement: {uid}")
+
+
 def _replace(obj, staged, indices, expected, shared, layout):
     uid = obj["pcf_id"]
     old, original_name = obj.data, obj.data.name
@@ -265,13 +366,15 @@ def _install(parts, revisions, chain, selected):
     return before
 
 
-def _verify(ready, before, chain, selected, layouts):
+def _verify(ready, before, chain, selected, layouts, details=None):
     parts = component._open(ready)
     _check_destination(parts, chain)
     if _inventory(selected) != before:
         raise ValueError("Unrelated geometry, names, links or scene context changed")
     if component._layouts(parts, selected) != layouts:
         raise ValueError("An installed UV layout changed on reopening")
+    if details is not None and _details(parts, selected) != details:
+        raise ValueError("Installed mesh attributes changed on reopening")
     users = Counter(o.data for o in bpy.data.objects if o.type == "MESH")
     for uid in selected:
         mesh = parts[uid].data
@@ -286,8 +389,8 @@ def merge(source, requests, output, *, onto=None):
     Every changed mesh must be declared in its own component. Different files
     may contain the same unedited neighbours. An optional enhanced scene must
     match the source geometry, slot names and placements on each edited chain.
-    Existing UV layouts on the edited destination objects must match the
-    extraction source before the incoming geometry replaces their meshes.
+    Existing UV layouts and mesh attributes on the edited destination objects
+    must match the extraction source before the incoming meshes replace them.
     """
     if not bpy.app.background:
         raise RuntimeError("Use a fresh background Blender process")
@@ -296,41 +399,52 @@ def merge(source, requests, output, *, onto=None):
     destination = source if onto is None else component._path(onto)
     groups, ordered = _requests(source, destination, requests)
     selected = set(ordered)
-    digest = component._digest(source)
+    paths = dict.fromkeys([source, destination, *groups])
+    inputs = {path: component._digest(path) for path in paths}
+    digest = inputs[source]
     with TemporaryDirectory(prefix="pcf-merge-") as tmp:
         folder = Path(tmp)
         revisions = [
             _stage(path, ids, digest, folder / f"component-{i}")
             for i, (path, ids) in enumerate(groups.items())
         ]
-        if component._digest(source) != digest:
-            raise ValueError("The source changed during staging")
+        component._check_revisions(inputs.items())
         parts = component._open(source, layout=source == destination)
+        component._check_revisions([(source, digest)])
         chain = _source(parts, revisions)
         if destination != source:
             templates = component._layouts(parts, selected)
+            details = _details(parts, selected)
             del parts
             bpy.ops.wm.read_factory_settings(use_empty=True)
             parts = component._open(destination, layout=True)
+            component._check_revisions([(destination, inputs[destination])])
             _check_destination(parts, chain)
             # Compare the two unedited installations. The revision can have a
             # different loop count, so copying destination UVs by index is unsafe.
             for uid, layout in component._layouts(parts, selected).items():
                 if templates.get(uid) != layout:
                     raise ValueError(f"Destination UV layout differs from extraction source: {uid}")
+            _check_details(details, _details(parts, selected))
         layouts = {
             uid: revision.layouts[uid]
             for revision in revisions
             for uid in revision.payloads
             if uid in revision.layouts
         }
+        contacts = [uid for uid in selected if "pcf_contacts" in parts[uid]]
         before = _install(parts, revisions, chain, selected)
+        installed = None
+        if destination != source:
+            installed = _details(parts, selected)
+            _require_layers(details, installed)
         del parts, revisions
         ready = folder / "working-copy.blend"
         component._save(ready)
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        count = _verify(ready, before, chain, selected, layouts)
-        component._publish(ready, output)
+        count = _verify(ready, before, chain, selected, layouts, installed)
+        component._publish_all([(ready, output)], inputs.items())
+    component._warn_contacts(contacts)
     return {
         "edited_ids": ordered,
         "edit_count": len(ordered),

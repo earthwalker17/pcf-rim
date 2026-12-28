@@ -8,9 +8,11 @@ See docs/components.md for the file contract and editing workflow.
 import argparse
 import hashlib
 import math
+import os
 import shutil
 import sys
 from array import array
+from contextlib import ExitStack, suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -39,6 +41,13 @@ def _digest(path):
         for block in iter(lambda: f.read(256 * 1024), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def _check_revisions(inputs):
+    """A matching branch alone cannot identify the revision of a full assembly."""
+    for path, expected in inputs:
+        if _digest(path) != expected:
+            raise ValueError(f"Input changed during the component operation: {path}")
 
 
 def _path(value, *, output=False):
@@ -76,10 +85,34 @@ def _save(path):
         raise RuntimeError(f"Could not save {path}")
 
 
+def _discard(path, created):
+    # Another writer may have replaced a path since our exclusive creation.
+    with suppress(FileNotFoundError):
+        if os.path.samestat(path.lstat(), created):
+            if path.is_dir():
+                path.rmdir()
+            else:
+                path.unlink()
+
+
+def _publish_all(files, inputs=(), folder=None):
+    """Check the input revisions on both sides of a potentially long batch copy."""
+    _check_revisions(inputs)
+    with ExitStack() as rollback:
+        if folder is not None:
+            folder.mkdir(parents=True, exist_ok=False)
+            rollback.callback(_discard, folder, folder.lstat())
+        for staged, path in files:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with staged.open("rb") as src, path.open("xb") as dest:
+                rollback.callback(_discard, path, os.fstat(dest.fileno()))
+                shutil.copyfileobj(src, dest, 256 * 1024)
+        _check_revisions(inputs)
+        rollback.pop_all()
+
+
 def _publish(staged, path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with staged.open("rb") as src, path.open("xb") as dest:
-        shutil.copyfileobj(src, dest, 256 * 1024)
+    _publish_all([(staged, path)])
 
 
 def _matches(a, b):
@@ -410,7 +443,8 @@ def _frame(parts, root):
 def extract(source, requests):
     """Load the full file once, then frame each isolated branch separately."""
     jobs = [(uid, _path(out, output=True)) for uid, out in requests]
-    if not jobs or len({path for _, path in jobs}) != len(jobs):
+    paths = {path for _, path in jobs}
+    if not jobs or len(paths) != len(jobs) or any(paths.intersection(p.parents) for p in paths):
         raise ValueError("Provide distinct outputs for each root")
     _write_components(_path(source), jobs)
 
@@ -445,7 +479,9 @@ def group(source, output, regions, roots):
 
 def _write_components(source, jobs=(), folder=None, *, selection=None):
     digest = _digest(source)
+    inputs = [(source, digest)]
     parts = _open(source)
+    _check_revisions(inputs)
     if ROOT in bpy.context.scene:
         raise ValueError("Start extraction from a full assembly")
     if selection is not None:
@@ -490,10 +526,9 @@ def _write_components(source, jobs=(), folder=None, *, selection=None):
                 obj.name = names[key]
             _frame(parts, uid)
             _save(staging / f"ready-{i}.blend")
-        if folder is not None:
-            folder.mkdir(parents=True, exist_ok=False)
-        for i, (uid, output) in enumerate(jobs):
-            _publish(staging / f"ready-{i}.blend", output)
+        files = [(staging / f"ready-{i}.blend", output) for i, (_, output) in enumerate(jobs)]
+        _publish_all(files, inputs, folder)
+        for uid, output in jobs:
             print(f"{action} {uid} -> {output}")
 
 
@@ -648,21 +683,35 @@ def _compare(uid, original, edited):
             raise ValueError(f"No geometry or face assignment changed on {key}")
 
 
+def _warn_contacts(ids):
+    if ids:
+        print(
+            "PCF_WARNING Existing contact points may be stale for "
+            + ", ".join(sorted(ids))
+            + ". Check the exported GLB and JSON with python -m pcf.footprint.",
+            file=sys.stderr,
+        )
+
+
 def install(source, edit, uid, output):
     source, edit = _path(source), _path(edit)
     output = _path(output, output=True)
     if source == edit:
         raise ValueError("Choose separate source and component files")
     digest = _digest(source)
+    inputs = [(source, digest), (edit, _digest(edit))]
     with TemporaryDirectory() as tmp:
         staged = Path(tmp) / "geometry.blend"
         root, cuts, edited, indices, layouts = _edited(edit, uid, digest, staged)
+        _check_revisions(inputs)
         parts = _open(source, layout=True)
+        _check_revisions(inputs)
         branch, anchors = _branch(parts, root, cuts)
         _check(parts, branch | anchors)
         _compare(uid, _records(parts, branch, anchors), edited)
         _check_layouts(_layouts(parts, branch), layouts, {uid})
         obj = parts[uid]
+        contacts = [uid] if "pcf_contacts" in obj else []
         old, name = obj.data, obj.data.name
         with bpy.data.libraries.load(str(staged), link=False) as (available, requested):
             if (
@@ -707,7 +756,8 @@ def install(source, edit, uid, output):
             _compare(None, edited, _records(restored, branch, anchors))
             if _layouts(restored, branch) != layouts:
                 raise ValueError(f"UV layout changed on reopening: {uid}")
-        _publish(ready, output)
+        _publish_all([(ready, output)], inputs)
+    _warn_contacts(contacts)
     print(f"PCF_INSTALL {uid} -> {output} (local geometry and face assignments, source materials)")
 
 

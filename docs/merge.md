@@ -65,6 +65,20 @@ original layer names in order. Each [PCF Paint](painting.md) mesh requires
 one active UV0 layer. Inspect the design against the revised template after
 changing topology. Reopening the output checks each returned layout.
 
+Each replacement brings a complete mesh. Before using `--onto`, compare
+the selected parts with the extraction source. A separate destination can
+have its own shaders, but differences in smooth faces, sharp edges, UV seams,
+custom normals, colour layers, mesh properties or named attributes stop the
+merge. This protects local surface edits and attributes used by the shaders.
+The edited mesh must retain named attribute types and domains, mesh property
+keys and any custom normals. Unsupported attribute types stop the transfer.
+The checks apply to the meshes being replaced. Other meshes can keep their
+own surface data.
+
+Recorded contact points stay on the destination object. If the command
+warns about a contact, [check the exported floor faces](support.md#measure-the-projected-triangles)
+before relying on that record.
+
 ## Declare all geometry changes
 
 - Supply one `--edit FILE ID` per changed mesh. You may name the same file
@@ -82,6 +96,9 @@ changing topology. Reopening the output checks each returned layout.
   filename. The script stages individual meshes without component materials,
   opens one assembly at a time and verifies a saved copy before publishing
   it. Leave room for the temporary files and a complete output copy.
+  Keep every input stable until the command finishes. The final copy checks
+  the source, all components and any separate destination scene for revision
+  changes. See the [component guide](components.md) for limits.
 - The [static component restrictions](components.md#checks-and-limits) apply.
   Use trusted, self-contained files. Inspect the changed seams and nearby
   clearances. The merge checks data consistency and cannot approve a fit.

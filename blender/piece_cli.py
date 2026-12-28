@@ -46,6 +46,7 @@ def _structure(obj):
     for records, field, width, code in (
         (mesh.edges, "vertices", 2, "i"),
         (mesh.edges, "use_edge_sharp", 1, "b"),
+        (mesh.edges, "use_seam", 1, "b"),
         (mesh.loops, "vertex_index", 1, "i"),
         (mesh.polygons, "loop_start", 1, "i"),
         (mesh.polygons, "material_index", 1, "i"),
@@ -81,7 +82,7 @@ def _read_ticket(digest, uid, piece):
     return ticket
 
 
-def _write_checked(parts, output, ticket=None):
+def _write_checked(parts, output, inputs, ticket=None):
     expected = _snapshot(parts)
     with TemporaryDirectory() as folder:
         temp = Path(folder) / "working-copy.blend"
@@ -94,7 +95,7 @@ def _write_checked(parts, output, ticket=None):
                 raise ValueError("Separation record changed on save")
         elif TICKET in bpy.context.scene:
             raise ValueError("Unexpected separation record in restored file")
-        component._publish(temp, output)
+        component._publish_all([(temp, output)], inputs)
 
 
 def _listing_paths(source, output):
@@ -107,13 +108,15 @@ def _listing_paths(source, output):
 
 def list_pieces(source, uid, output):
     source, output = _listing_paths(source, output)
+    digest = component._digest(source)
     obj = _require(_open(source), uid)
     shells = pieces.describe(obj)
-    listing = dict(version=VERSION, source=component._digest(source), parent=uid, shells=shells)
+    listing = dict(version=VERSION, source=digest, parent=uid, shells=shells)
     data = json.dumps(listing, ensure_ascii=False, allow_nan=False, indent=2)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("x", encoding="utf-8", newline="\n") as file:
-        file.write(data + "\n")
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "listing.json"
+        path.write_bytes((data + "\n").encode("utf-8"))
+        component._publish_all([(path, output)], [(source, digest)])
     print(f"PCF_SHELLS {uid} {len(shells)} -> {output}")
     return listing
 
@@ -153,7 +156,7 @@ def split(source, uid, seeds, piece, output):
     digest = component._digest(source)
     ticket = _ticket(digest, uid, piece, seeds)
     parts, indices = _separate(_open(source), ticket)
-    _write_checked(parts, output, ticket)
+    _write_checked(parts, output, [(source, digest)], ticket)
     print(f"PCF_SPLIT {piece} from {uid}, {len(indices)} vertices -> {output}")
     return indices
 
@@ -162,7 +165,9 @@ def install(source, edit, uid, piece, output):
     source, edit = component._path(source), component._path(edit)
     output = component._path(output, output=True)
     digest = component._digest(source)
+    inputs = [(source, digest), (edit, component._digest(edit))]
     edited = _open(edit)
+    component._check_revisions(inputs)
     ticket = _read_ticket(digest, uid, piece)
     child = _require(edited, piece)
     pieces.describe(child)
@@ -173,6 +178,7 @@ def install(source, edit, uid, piece, output):
 
     # Reproduce the cut rather than trusting indices in the modified file.
     clean, indices = _separate(_open(source), ticket)
+    component._check_revisions(inputs)
     expected = _snapshot(clean, piece)
     if edited_state.keys() != expected.keys():
         raise ValueError("Assembly membership changed")
@@ -200,9 +206,8 @@ def install(source, edit, uid, piece, output):
             raise ValueError("Invalid edited mesh or changed original topology")
         if _points(obj) != coords:
             raise ValueError("Coordinate transfer failed")
-    if component._digest(source) != digest:
-        raise ValueError("Original file changed during the operation")
-    _write_checked(parts, output)
+    component._check_revisions(inputs)
+    _write_checked(parts, output, inputs)
     print(f"PCF_RETURN {piece} into {uid}, changed={changed} -> {output}")
     return changed
 

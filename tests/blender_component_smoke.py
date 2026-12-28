@@ -2,8 +2,11 @@
 """Run with python tools/run_blender.py --threads 1 tests/blender_component_smoke.py."""
 
 import sys
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import bpy
 from mathutils import Matrix, Vector
@@ -47,6 +50,64 @@ def _snapshot(parts):
 
 def _roughness(obj):
     return obj.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Roughness"]
+
+
+def _revision_checks(folder, full, stale, changed):
+    # Only a scene property distinguishes the two full sources. The selected
+    # branch and its transforms cannot expose a change of revision by themselves.
+    source = folder / "live.blend"
+    edit = folder / "in-progress.blend"
+    out = folder / "wrong-revision.blend"
+    other = folder / "other-output.blend"
+    for method, target in (("_edited", source), ("_edited", edit), ("_open", source)):
+        source.write_bytes(full.read_bytes())
+        edit.write_bytes(changed.read_bytes())
+        original = getattr(cli, method)
+
+        def resave(*args, **kwargs):
+            result = original(*args, **kwargs)
+            if method != "_open" or args[0] == source.resolve():
+                target.write_bytes(stale.read_bytes())
+            return result
+
+        with patch.object(cli, method, side_effect=resave):
+            _reject(out, lambda: cli.install(source, edit, ID, out), "Input changed")
+
+    source.write_bytes(full.read_bytes())
+    save = cli._save
+
+    def change_during_extraction(path):
+        save(path)
+        source.write_bytes(stale.read_bytes())
+
+    with patch.object(cli, "_save", side_effect=change_during_extraction):
+        _reject(out, lambda: cli.extract(source, [(ID, out), (PEER, other)]), "Input changed")
+    assert not other.exists()
+    _reject(out, lambda: cli.extract(full, [(ID, out), (PEER, out / "child.blend")]), "distinct")
+
+    # A revision change inside the copy loop rolls back the whole partition.
+    source.write_bytes(full.read_bytes())
+    directory = folder / "interrupted"
+    files = [(full, directory / "one.blend"), (changed, directory / "two.blend")]
+    copy = cli.shutil.copyfileobj
+
+    def change_during_copy(src, dest, size):
+        copy(src, dest, size)
+        source.write_bytes(stale.read_bytes())
+
+    with patch.object(cli.shutil, "copyfileobj", side_effect=change_during_copy):
+        inputs = [(source, cli._digest(full))]
+        _reject(directory, lambda: cli._publish_all(files, inputs, directory), "Input changed")
+
+    # A late name collision must preserve a different writer's file.
+    other.write_bytes(b"another writer")
+    try:
+        cli._publish_all([(changed, out), (full, other)])
+    except FileExistsError:
+        pass
+    else:
+        raise AssertionError("Expected an exclusive output collision")
+    assert not out.exists() and other.read_bytes() == b"another writer"
 
 
 def _partition_checks(folder, full, before, digest):
@@ -183,6 +244,7 @@ def check(folder):
     bpy.context.view_layer.update()
     parts["port"]["pcf_mount"] = flatten(parts["port"].matrix_basis)
     gasket, frame = parts["port.seal"], parts["port.frame"]
+    gasket["pcf_contacts"] = [0.0, 0.0, 0.0]
     local = frame.matrix_world.inverted() @ gasket.matrix_world
     gasket.parent = frame
     gasket.matrix_parent_inverse = Matrix.Identity(4)
@@ -254,8 +316,11 @@ def check(folder):
     gasket.update()
     seal_edit, seal_copy = folder / "gasket-edit.blend", folder / "gasket-copy.blend"
     cli._save(seal_edit)
-    cli.install(full, seal_edit, "port.seal", seal_copy)
+    with redirect_stderr(StringIO()) as messages:
+        cli.install(full, seal_edit, "port.seal", seal_copy)
+    assert "port.seal" in messages.getvalue() and "pcf.footprint" in messages.getvalue()
     restored = cli._open(seal_copy)
+    assert tuple(restored["port.seal"]["pcf_contacts"]) == (0.0, 0.0, 0.0)
     assert restored["port.seal"].data.library_weak_reference is None
     assert all("geometry.blend" not in path for path in bpy.utils.blend_paths())
     assert restored["port.seal"].data.name == before["port.seal"][4][0]
@@ -287,7 +352,10 @@ def check(folder):
     _reject(failed, lambda: cli.install(full, moved, ID, failed), "installed transform")
     _reject(failed, lambda: cli.install(full, extra, ID, failed), "different mesh")
     _reject(failed, lambda: cli.install(full, single, ID, failed), "No geometry")
-    cli.main(["install", str(full), str(changed), "--id", ID, "--out", str(out)])
+    _revision_checks(folder, full, stale, changed)
+    with redirect_stderr(StringIO()) as messages:
+        cli.main(["install", str(full), str(changed), "--id", ID, "--out", str(out)])
+    assert "pcf.footprint" not in messages.getvalue()
     final = cli._open(out, layout=True)
     assert final[ID].data.library_weak_reference is None
     assert all("geometry.blend" not in path for path in bpy.utils.blend_paths())

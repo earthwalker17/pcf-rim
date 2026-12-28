@@ -2,9 +2,12 @@
 """Run with python tools/run_blender.py --threads 1 tests/blender_merge_smoke.py."""
 
 import sys
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 import bpy
 from mathutils import Matrix
@@ -150,6 +153,8 @@ def _studio(folder, source):
     # This local revision is outside the edited IDs and their parent chains.
     parts[PANEL].data.vertices[0].co.x += 0.001
     parts[PANEL].data.update()
+    # Only this destination records a contact on a part receiving an edit.
+    parts[FIRST]["pcf_contacts"] = list(parts[FIRST].data.vertices[0].co)
     bpy.context.view_layer.update()
     cli._save(target)
 
@@ -198,6 +203,7 @@ def _verify(path, before, changes, *, studio):
     roughness = _roughness()
     if studio:
         assert scene["edition"] == "inspection"
+        assert "pcf_contacts" in parts[FIRST]
         assert scene.camera.name == "Inspection camera" and scene.camera.data.lens == 58
         light = scene.objects["Inspection light"]
         assert light.type == "LIGHT" and light.data.energy == 137
@@ -302,6 +308,95 @@ def _paint_checks(folder, source, plain_edit):
             assert _roughness().default_value == 0.5
 
 
+def _detail_checks(folder, source, plain_edit):
+    """Protect the target's surface data separately from geometry and UVs."""
+    case = TestCase()
+    parts = cli._open(source)
+    mesh = make_unique(parts[FIRST]).data
+    baseline = merging._details(parts, {FIRST})
+    geometry = cli._geometry(mesh)
+    for collection, flag, label in (
+        ("polygons", "use_smooth", "smooth faces"),
+        ("edges", "use_edge_sharp", "sharp edges"),
+        ("edges", "use_seam", "UV seams"),
+    ):
+        item = getattr(mesh, collection)[0]
+        old = getattr(item, flag)
+        setattr(item, flag, not old)
+        mesh.update()
+        assert cli._geometry(mesh) == geometry
+        with case.assertRaisesRegex(ValueError, label):
+            merging._check_details(baseline, merging._details(parts, {FIRST}))
+        setattr(getattr(mesh, collection)[0], flag, old)
+        mesh.update()
+        assert merging._details(parts, {FIRST}) == baseline
+
+    base, target, wrong = (folder / f"detail-{n}.blend" for n in ("base", "target", "wrong"))
+    single, edited, out, refused = (
+        folder / f"detail-{n}.blend" for n in ("single", "edit", "result", "refused")
+    )
+    layer = mesh.attributes.new("Wear", "FLOAT", "POINT")
+    layer.data[0].value = 0.25
+    paint = mesh.color_attributes.new(name="Finish", type="BYTE_COLOR", domain="CORNER")
+    paint.data[0].color = (0.12, 0.22, 0.33, 1.0)
+    mesh.update()
+    installed = merging._details(parts, {FIRST})
+    cli._save(base)
+    _roughness().default_value = 0.5
+    cli._save(target)
+    mesh.attributes["Wear"].data[0].value = 0.75
+    with case.assertRaisesRegex(ValueError, "Wear"):
+        merging._check_details(installed, merging._details(parts, {FIRST}))
+    mesh.attributes["Wear"].data[0].value = 0.25
+    mesh.color_attributes["Finish"].data[0].color = (0.8, 0.4, 0.2, 1.0)
+    cli._save(wrong)
+    mesh.normals_split_custom_set([(0.0, 0.0, 1.0)] * len(mesh.loops))
+    mesh.update()
+    assert "custom normals" in merging._details(parts, {FIRST})[FIRST]
+
+    with case.assertRaisesRegex(ValueError, "Destination .*lid.screw.02"):
+        merging.merge(source, [(plain_edit, FIRST)], refused, onto=target)
+    cli.extract(base, [(FIRST, single)])
+    parts = cli._open(single)
+    _edit(parts[FIRST], 0.001)
+    cli._save(edited)
+    stripped = folder / "detail-stripped.blend"
+    incoming = parts[FIRST].data
+    incoming.attributes.remove(incoming.attributes["Wear"])
+    cli._save(stripped)
+    with case.assertRaisesRegex(ValueError, "Finish"):
+        merging.merge(base, [(edited, FIRST)], refused, onto=wrong)
+    with case.assertRaisesRegex(ValueError, "Wear"):
+        merging.merge(base, [(stripped, FIRST)], refused, onto=target)
+    assert not refused.exists()
+    merging.merge(base, [(edited, FIRST)], out, onto=target)
+    parts = cli._open(out)
+    assert merging._details(parts, {FIRST}) == installed
+    assert _roughness().default_value == 0.5
+
+
+def _resave_checks(source, stale, edit, destination):
+    """A separate studio or the component can change after staging a good edit."""
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        root, studio, branch = [folder / (s + ".blend") for s in ("root", "onto", "branch")]
+        output = folder / "incorrect.blend"
+        verify = merging._verify
+        for changed in (root, studio, branch):
+            for original, copy in ((source, root), (edit, branch), (destination, studio)):
+                copy.write_bytes(original.read_bytes())
+
+            def resave(*args):
+                count = verify(*args)
+                changed.write_bytes(stale.read_bytes())
+                return count
+
+            with patch.object(merging, "_verify", side_effect=resave):
+                with TestCase().assertRaisesRegex(ValueError, "Input changed"):
+                    merging.merge(root, [(branch, FIRST)], output, onto=studio)
+            assert not output.exists()
+
+
 def check(folder):
     source, stale = folder / "source.blend", folder / "revision.blend"
     before = _source(source, stale)
@@ -322,7 +417,10 @@ def check(folder):
     argv = [str(source)]
     for path, uid in ((pair, SECOND), (first, FIRST), (pair, THIRD)):
         argv.extend(["--edit", str(path), uid])
-    report = merging.main([*argv, "--out", str(result), "--onto", str(target)])
+    with redirect_stderr(StringIO()) as messages:
+        report = merging.main([*argv, "--out", str(result), "--onto", str(target)])
+    warning = messages.getvalue()
+    assert FIRST in warning and SECOND not in warning and "pcf.footprint" in warning
     assert report["edited_ids"] == [SECOND, FIRST, THIRD] and report["onto"]
     assert report["edit_count"] == 3 and report["component_count"] == 2
     assert report["part_count"] == 11
@@ -345,7 +443,9 @@ def check(folder):
     _reject(source, [(seal, SEAL)], refused, onto=folder / "wrong-ancestor.blend")
     assert all(cli._digest(p) == checksum for p, checksum in inputs.items())
     assert set(folder.rglob("*.blend")) == set(inputs) | {plain, result}
+    _resave_checks(source, stale, first, target)
     _paint_checks(folder, source, first)
+    _detail_checks(folder, source, first)
     clean_scene()
 
 

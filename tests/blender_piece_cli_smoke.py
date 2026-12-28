@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import bmesh
 import bpy
@@ -30,6 +31,40 @@ def reject(call, message, dest):
     else:
         raise AssertionError(f"Expected rejection for {message}")
     assert not dest.exists()
+
+
+def resave_checks(full, cut, edited):
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        source = folder / "working.blend"
+        part = folder / "part.blend"
+        out = folder / "incorrect.blend"
+        listing = folder / "incorrect.json"
+        save = component._save
+        opening = cli._open
+        source.write_bytes(full.read_bytes())
+
+        def list_changed(path):
+            parts = opening(path)
+            source.write_bytes(cut.read_bytes())
+            return parts
+
+        with patch.object(cli, "_open", side_effect=list_changed):
+            reject(lambda: cli.list_pieces(source, ID, listing), "Input changed", listing)
+
+        for job, changed in (("split", source), ("install", source), ("install", part)):
+            source.write_bytes(full.read_bytes())
+            part.write_bytes(edited.read_bytes())
+
+            def save_changed(path):
+                save(path)
+                changed.write_bytes(cut.read_bytes())
+
+            with patch.object(component, "_save", side_effect=save_changed):
+                if job == "split":
+                    reject(lambda: cli.split(source, ID, [0], CHILD, out), "Input changed", out)
+                else:
+                    reject(lambda: cli.install(source, part, ID, CHILD, out), "Input changed", out)
 
 
 def check(folder):
@@ -88,6 +123,7 @@ def check(folder):
     component._compare(ID, before, cli._snapshot(parts))
     assert component._digest(full) == digest
 
+    resave_checks(full, cut, edited)
     refused = folder / "refused.blend"
     reject(lambda: cli.install(full, cut, ID, "wrong", refused), "record", refused)
     reject(lambda: cli.install(final, cut, ID, CHILD, refused), "record", refused)
@@ -95,6 +131,14 @@ def check(folder):
     reject(lambda: cli.split(cut, ID, [0], "second", refused), "separation", refused)
     reject(lambda: cli.split(full, ID, [0, 1], CHILD, refused), "only once", refused)
     reject(lambda: cli.split(full, ID, [0], NEIGHBOUR, refused), "duplicate", refused)
+    # A seam can be marked on a mesh even when it has no UV layers.
+    parts = cli._open(edited)
+    marked = folder / "marked.blend"
+    edge = parts[CHILD].data.edges[0]
+    edge.use_seam = not edge.use_seam
+    parts[CHILD].data.update()
+    component._save(marked)
+    reject(lambda: cli.install(full, marked, ID, CHILD, refused), "topology", refused)
     for key in (ID, NEIGHBOUR, CHILD):
         parts = cli._open(edited)
         extra = folder / f"{key}.blend"
