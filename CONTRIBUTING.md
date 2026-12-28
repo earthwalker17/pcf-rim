@@ -15,6 +15,7 @@ $env:PYTHONPATH = "src"
 python -B -m unittest discover -s tests
 python tools/run_blender.py --threads 1 tests/blender_panel_smoke.py
 python tools/run_blender.py --threads 1 tests/blender_component_smoke.py
+python tools/run_blender.py --threads 1 tests/blender_group_smoke.py
 python tools/run_blender.py --threads 1 tests/blender_merge_smoke.py
 python tools/run_blender.py --threads 1 tests/blender_pieces_smoke.py
 python tools/run_blender.py --threads 1 tests/blender_piece_cli_smoke.py

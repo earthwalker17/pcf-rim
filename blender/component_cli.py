@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Extract branches, partition an assembly or return one mesh to a working copy.
+"""Extract branches, partition or group regions, or return a mesh to a working copy.
 
 Run in a fresh Blender background process via tools/run_blender.py.
 See docs/components.md for the file contract and editing workflow.
@@ -172,6 +172,36 @@ def _partition(parts, roots):
     if sum(map(len, regions.values())) != len(parts):
         raise ValueError("Cyclic or disconnected assembly hierarchy")
     return [(regions[key], _anchors(parts, key, regions[key]), sorted(cuts[key])) for key in roots]
+
+
+def _group_plan(parts, regions, roots):
+    """Connect the selected regions using only the empty mounts between them."""
+    plans = dict(zip(regions, _partition(parts, regions), strict=True))
+    root = roots[0]
+    common = plans[root][1] | {root}
+    branch = set()
+    for key in roots:
+        owned, ancestors, _ = plans[key]
+        branch.update(owned)
+        common.intersection_update(ancestors | {key})
+    if not common:
+        raise ValueError("Selected regions must belong to the same assembly tree")
+    while root not in common:
+        root = parts[root]["pcf_parent"]
+
+    # Higher parents become ordinary empty anchors. The common root and
+    # intermediate mounts are part of the returned branch itself.
+    for key in roots:
+        while key != root:
+            key = parts[key]["pcf_parent"]
+            if key not in branch and parts[key].type != "EMPTY":
+                raise ValueError(f"Cannot include unselected mesh {key!r} as a connecting mount")
+            branch.add(key)
+    cuts = sorted(k for k, obj in parts.items() if k not in branch and obj["pcf_parent"] in branch)
+    restored, anchors = _branch(parts, root, cuts)
+    if restored != branch:
+        raise ValueError("Selected regions cannot be restored from these boundaries")
+    return root, (branch, anchors, cuts)
 
 
 def _region_digest(digest, root, branch, anchors, cuts):
@@ -396,15 +426,38 @@ def partition(source, output, roots):
     _write_components(_path(source), jobs, folder)
 
 
-def _write_components(source, jobs, folder=None):
+def group(source, output, regions, roots):
+    """Write one editable component from selected roots of a complete partition."""
+    try:
+        regions = [regions] if isinstance(regions, str) else list(regions)
+        roots = [roots] if isinstance(roots, str) else list(roots)
+    except TypeError as exc:
+        raise ValueError("Expected partition and selection ID lists") from exc
+    _root_names(regions)
+    _root_names(roots)
+    unknown = set(roots) - set(regions)
+    if unknown:
+        raise ValueError(f"Selected IDs must be partition roots: {sorted(unknown)}")
+    destination = _path(output, output=True)
+    _write_components(_path(source), selection=(destination, regions, roots))
+
+
+def _write_components(source, jobs=(), folder=None, *, selection=None):
     digest = _digest(source)
     parts = _open(source)
     if ROOT in bpy.context.scene:
         raise ValueError("Start extraction from a full assembly")
-    if folder is None:
+    if selection is not None:
+        destination, regions, roots = selection
+        root, plan = _group_plan(parts, regions, roots)
+        jobs, plans = [(root, destination)], [plan]
+        action = "PCF_GROUP"
+    elif folder is None:
         plans = [(*_branch(parts, uid), None) for uid, _ in jobs]
+        action = "PCF_EXTRACT"
     else:
         plans = _partition(parts, [uid for uid, _ in jobs])
+        action = "PCF_PARTITION"
     _check(
         parts, {key for branch, anchors, _ in plans for group in (branch, anchors) for key in group}
     )
@@ -438,7 +491,6 @@ def _write_components(source, jobs, folder=None):
             _save(staging / f"ready-{i}.blend")
         if folder is not None:
             folder.mkdir(parents=True, exist_ok=False)
-        action = "PCF_EXTRACT" if folder is None else "PCF_PARTITION"
         for i, (uid, output) in enumerate(jobs):
             _publish(staging / f"ready-{i}.blend", output)
             print(f"{action} {uid} -> {output}")
@@ -600,6 +652,25 @@ def main(argv):
     split.add_argument("source", type=Path)
     split.add_argument("output", type=Path, metavar="OUTDIR")
     split.add_argument("--roots", nargs="+", metavar="ID", required=True)
+    combine = commands.add_parser("group", help="Write selected regions to one editable component")
+    combine.add_argument("source", type=Path)
+    combine.add_argument("output", type=Path)
+    combine.add_argument(
+        "--regions",
+        action="extend",
+        nargs="+",
+        metavar="ID",
+        required=True,
+        help="All partition roots",
+    )
+    combine.add_argument(
+        "--roots",
+        action="extend",
+        nargs="+",
+        metavar="ID",
+        required=True,
+        help="Selected region IDs",
+    )
     put = commands.add_parser("install", help="Return one edited mesh to a new working copy")
     put.add_argument("source", type=Path)
     put.add_argument("edit", type=Path)
@@ -610,6 +681,8 @@ def main(argv):
         extract(args.source, args.root)
     elif args.action == "partition":
         partition(args.source, args.output, args.roots)
+    elif args.action == "group":
+        group(args.source, args.output, args.regions, args.roots)
     else:
         install(args.source, args.edit, args.id, args.out)
 

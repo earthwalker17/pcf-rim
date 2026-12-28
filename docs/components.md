@@ -1,6 +1,8 @@
+<!-- SPDX-License-Identifier: MIT -->
+
 # Edit a component in a small Blender file
 
-Use Blender 4.5 LTS and the [background launcher](../tools/run_blender.py). Work from a trusted, installed PCF assembly you have permission to edit. Both extraction and partitioning load the assembly once and create a standalone `.blend` for each requested ID. The install command transfers one local mesh into a new copy of that exact assembly. To [merge several edits](merge.md) from the same revision or reuse them in a scene with lighting, run the separate merge command.
+Use Blender 4.5 LTS and the [background launcher](../tools/run_blender.py). Work from a trusted, installed PCF assembly you have permission to edit. Extract a branch, partition the whole assembly or [group selected regions in one file](#group-selected-regions-in-one-file). Each command opens the source once. The install command transfers one local mesh into a new copy of that exact assembly. To [merge several edits](merge.md) from the same revision or reuse them in a scene with lighting, run the separate merge command.
 
 Keep the original file unchanged. The component records its SHA-256 digest, root ID and format version. A byte-for-byte copy of the original works. Saving a new revision changes the digest, even if the revision only changes a note. Extract again from that revision before editing. The digest catches mix-ups and stale files. It cannot authenticate an untrusted file.
 
@@ -49,6 +51,49 @@ After editing the screw in its own region, return it to a fresh copy of the orig
 ```sh
 python tools/run_blender.py blender/component_cli.py install build/cover/access-cover.blend build/kit/lid.screw.02.blend --id lid.screw.02 --out build/cover/from-kit.blend
 ```
+
+## Group selected regions in one file
+
+Use `group` to edit the second screw alongside the frame and seal while
+leaving the panel and the other seven screws out of the file. Start with
+the [public cover](quickstart.md) and a fresh output name. You can skip
+the `partition` step.
+
+```sh
+python tools/run_blender.py blender/component_cli.py group build/cover/access-cover.blend build/subset.blend --regions port lid lid.screw.02 --roots port lid.screw.02
+python tools/open_blender.py build/subset.blend --select lid.screw.02
+```
+
+- `--regions` defines the complete partition, including every top-level
+  root. Each object belongs to the first region ID encountered as you
+  follow the parent chain up from that object.
+- `--roots` chooses which of those regions to include. List each exact
+  ID once per option. The order within each list has no effect.
+
+The resulting file has three meshes (`port.frame`, `port.seal` and
+`lid.screw.02`) at their installed positions. The two empty mounts
+`port` and `lid` preserve the screw's parent chain. Keep both empties and
+the component metadata intact.
+
+With only `lid.screw.02` selected, enter Edit Mode and move a few screw
+head vertices slightly along local Y. Leave the origin and object transform
+in place. Return to Object Mode and save `build/subset.blend`. To install
+that edit in a fresh copy of the complete assembly, run the following command.
+
+```sh
+python tools/run_blender.py blender/component_cli.py install build/cover/access-cover.blend build/subset.blend --id lid.screw.02 --out build/from-subset.blend
+```
+
+To return several changes, use [merge](merge.md#declare-all-geometry-changes)
+with one `--edit FILE ID` per changed mesh. You can combine this file with
+other components from the same unchanged source.
+
+The selection must contain geometry and share a common ancestor. The tool
+retains empty mounts on the paths to the lowest common ancestor. It rejects
+a selection that needs an omitted mesh on one of those paths. Include the
+mesh's region to keep that link. Ancestors above the common root become
+empty reference anchors. For a static view spanning separate trees or
+skipping an intervening mesh, [assemble selected GLB modules](kit.md#assemble-selected-modules).
 
 ## Edit one part
 
@@ -109,8 +154,11 @@ material grouping separately.
 
 ```sh
 python tools/run_blender.py --threads 1 tests/blender_component_smoke.py
+python tools/run_blender.py --threads 1 tests/blender_group_smoke.py
 ```
 
 The [smoke test](../tests/blender_component_smoke.py) uses only the public cover. It checks branch sharing, first-open framing, a rotated installation, material identity and note retention. It also divides the cover among nested roots, verifies unique ownership, and returns an edit from a mesh with a cut child. Unsafe filenames, changed boundaries, external script links, stale sources, extra geometry edits and displaced mounts must fail. A successful run prints `PCF_COMPONENT_OK`.
 
-The [component command](../blender/component_cli.py) and Blender test use GPL-3.0-or-later. The [rights notice](../NOTICE.md) covers documentation and asset distribution. Extracting a file does not change its distribution rights.
+The [group test](../tests/blender_group_smoke.py) checks the combined component workflow. A successful run prints `PCF_GROUP_OK`.
+
+The [component command](../blender/component_cli.py) and Blender tests use GPL-3.0-or-later. The [rights notice](../NOTICE.md) covers documentation and asset distribution. Extracting a file does not change its distribution rights.

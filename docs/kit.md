@@ -43,6 +43,9 @@ nodes use. If two modules need the same mesh, both carry its geometry.
 
 ## Assemble selected modules
 
+For an editable Blender file made from the original assembly, follow
+[Group selected regions in one file](components.md#group-selected-regions-in-one-file).
+
 For the lid with all eight screws, select both `lid` and `lid.screw.03`.
 The split above put the third screw in its own module. List the exact
 `root` value of each desired module once. Find these IDs in `kit.json`
@@ -81,6 +84,10 @@ To use the first command on another computer, take the unchanged index,
 in one directory. Adjust the index path in the command. The tool checks
 the index and selected files. The index includes names and mounting data
 for omitted modules, so review it before sharing.
+
+To check a partial assembly against the original, follow the
+[geometry comparison](validation.md#compare-a-returned-part). Use the same
+index and root IDs and add `--unchanged` or an explicit list of intended edits.
 
 ## Rebuild the complete kit
 
