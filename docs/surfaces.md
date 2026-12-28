@@ -3,8 +3,11 @@
 Use this optional step to make a presentation copy of a standard PCF GLB.
 The copy contains the new UVs, tangent frames and PNGs. Its installation
 records, node names and mesh sharing stay intact. Keep the untextured
-pair for editing, lossless [kits](kit.md), [subsets](subsets.md) and
-[offline part extraction](inspection.md).
+pair for editing, lossless [kits](kit.md) and [subsets](subsets.md).
+The [offline inspector](inspection.md#keep-embedded-finishes) can also
+extract parts, branches and custom sets from the finished pair. Its
+inspection lighting shows the material factors. To see the images, open
+the downloaded GLB in a PBR reader.
 
 ## Try the inspection cover
 

@@ -35,7 +35,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Bring several edits into a working copy or a lit scene | [Merge mesh edits](docs/merge.md) |
 | Check which meshes changed after an edit | [Compare a returned part](docs/validation.md#compare-a-returned-part) |
 | Search parts, mounting frames and evidence offline | [Parts catalogue](docs/catalog.md) |
-| Inspect surfaces and save a single part or a complete branch | [Offline 3D inspector](docs/inspection.md) |
+| Save parts, branches or custom selections with embedded maps | [Offline 3D inspector](docs/inspection.md) |
 | Identify a visible part at a pixel in a still | [Static view picker](docs/picking.md) |
 | Validate the hierarchy and installation transforms | [Exchange profile](docs/validation.md) |
 | Check ground contacts and approximate balance | [Support polygon](docs/support.md) and [measured footprint](docs/support.md#measure-the-projected-triangles) |

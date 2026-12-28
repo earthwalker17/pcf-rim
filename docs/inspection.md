@@ -107,16 +107,26 @@ A set stays in the open file’s coordinates. A kit member can use a different o
 
 ## Input profile
 
-Use static PCF exports with individually identified mesh nodes. The extraction tool handles the position, normal, index and optional UV0 data of untextured triangles, including multiple primitives and shared meshes. Exported meshes retain the UV0 values. The [paint workbench](painting.md) can show their outlines and export a template. It accepts the project’s standard PBR factors and emissive strength. **Save part** exports one mesh. **Save branch** includes its selected root and all descendants in that file. To split a virtual instance, use the [Blender tools](sidebar.md) first. Treat the assembly and its manifest as a pair. The viewer cannot recover installation metadata lost before export.
+Use static PCF exports with individually identified mesh nodes. The inspector accepts indexed triangles, shared meshes, multiple primitives and one UV set. It keeps positions, normals, indices and any UV0 and tangent streams. It supports standard PBR factors, emissive strength and scalar clearcoat settings. Split a virtual instance with the [Blender tools](sidebar.md) first. Keep the assembly and manifest together. The viewer cannot recover installation metadata lost before export.
 
-The viewer is scoped to PCF files. It does not retrieve external buffers or textures. Skinning, animation, texture maps, arbitrary glTF extensions and compressed geometry are outside the inspection profile. Load one module at a time on a shared-memory device. Keep large work in a saved copy and close the viewing tab when you are done.
+### Keep embedded finishes
+
+1. Build the [finished cover](surfaces.md#try-the-inspection-cover). Drop `build/finish/cover.glb` and `build/finish/cover.json` together. The same procedure works on a [baked paint copy](painting.md).
+2. Choose `lid.panel` and save both part files. To keep the eight screws too, choose the `lid` branch and save its pair. In a file you open yourself, the selected surfaces carry their maps automatically. Filename stems stay the same as in the standard walkthrough. Keep different versions in separate folders.
+3. Import the downloaded GLB into Blender and use **Material Preview**. The browser view and PNG sheet use material factors alone. A white multiplier on a painted surface can make that area look white in the inspector. The GLB keeps the original image bytes, sampler settings and material bindings needed by those meshes. Any unused maps are removed.
+
+Some local catalogues supply both standard and textured versions of a module. **Export textured GLB** appears only for those entries. Enable it and wait for **PBR ready** before downloading either file. The module, part, branch and combination controls add `-pbr` to the names of both files. If a map is missing, use **Retry** or clear the checkbox for the standard version. Choosing another module clears the option. The native Blender link and the inspection view always stay on the original version.
+
+The supported maps are base colour, metallic-roughness and tangent-space normals. Use the embedded non-interlaced RGB8 PNGs produced by the PCF writers, up to 8192 pixels per axis. Export checks the PNG chunk layout, dimensions and CRCs without decoding pixels. Keep the standard pair for lossless kit assembly. For unique labels, start the [paint workbench](painting.md) from a clean paint layout. The tiled finish can reuse the same UV area many times.
+
+Use one module at a time on a shared-memory device. The viewer never retrieves external buffers or textures. Skinning, animation, compressed geometry and other extensions are outside this profile.
 
 ## Run the checks
 
 Use Node.js 22 or newer. The synthetic cases are independent of the example and require no package installation.
 
 ```sh
-node --test --test-concurrency=1 tests/inspect-render.test.cjs tests/inspect-proof.test.cjs tests/inspect-extract.test.cjs tests/inspect-section.test.cjs tests/section.test.cjs tests/inspect-selection.test.cjs
+node --test --test-concurrency=1 tests/inspect-render.test.cjs tests/inspect-proof.test.cjs tests/inspect-extract.test.cjs tests/inspect-mapped.test.cjs tests/inspect-section.test.cjs tests/section.test.cjs tests/inspect-selection.test.cjs
 ```
 
-The tests cover transforms, instances, six static projections, depth picking on both sides of a plane, section lines and files, material and geometry checks, single-part, branch and multi-part exports, invalid input, and renderer lifecycle. To check actual shader compilation and download behaviour, run the inspection cover walkthrough in a browser as well.
+The tests cover transforms, instances, six static projections, depth picking on both sides of a plane, section lines and files, material, image and geometry checks, single-part, branch and multi-part exports, invalid input, and renderer lifecycle. To check actual shader compilation and download behaviour, run the inspection cover walkthrough in a browser as well.

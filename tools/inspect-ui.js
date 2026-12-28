@@ -10,6 +10,14 @@
     "Assembly inspector": "装配检查器", "Assembly": "总成", "Complete assembly files": "整件文件",
     "Download the assembly GLB": "下载整件 GLB", "Download the assembly JSON": "下载整件 JSON",
     "Download the Blender file": "下载 Blender 文件", "Library": "资料库", "Atlas": "图册",
+    "Export textured GLB": "导出含贴图 GLB", "Retry": "重试",
+    "Applies to GLB and JSON downloads. The preview and Blender file stay unchanged.": "只影响 GLB 与 JSON 下载。预览与 Blender 文件保持不变。",
+    "Loading PBR files… Uncheck to cancel.": "正在读取 PBR 文件… 取消勾选即可停止。",
+    "PBR unavailable. Retry or uncheck to download standard files.": "未能载入 PBR 文件。请重试，或取消勾选以下载标准版。",
+    "PBR ready. The preview uses material factors.": "PBR 已就绪。预览仍按材质系数显示。",
+    "PBR ready. This module uses material factors only.": "PBR 已就绪。此模块只使用材质系数，无需贴图。",
+    "Preview uses material factors. Supported GLB exports keep embedded textures.": "预览只显示材质系数。导出支持的 GLB 时会保留内嵌贴图。",
+    "Downloads paused.": "下载已暂停。",
     "Open files": "打开文件", "Dismiss": "关闭", "Reading geometry…": "正在读取几何数据…",
     "Drop the files here": "松开以载入文件", "Offline workspace": "离线工作区",
     "Inspect a local assembly": "检查本地总成", "Choose files": "选择文件",
@@ -100,6 +108,8 @@
   const hidden = new Set();
   let current, selected = null, only = false, mark = true, finish = "material";
   let request = 0, cached = null, focusItem = null;
+  const textured = $("pbr-export");
+  let pbr = null;
 
   function add(container, tag, value) {
     const el = document.createElement(tag);
@@ -404,7 +414,7 @@
       panel("parts");
     },
     extract(ids) {
-      return globalThis.PCFExtract.visible(current.bytes,current.manifest,ids);
+      return globalThis.PCFExtract.visible(exportBytes(),current.manifest,ids);
     },
   });
   for (const button of all("[data-restore]")) button.onclick = () => applyVisibility(new Set());
@@ -529,11 +539,118 @@
     current.manifest = parts ? manifest : null;
     cached = null;
   }
+
+  // The viewer has already validated the GLB header. Read only its JSON
+  // chunk for this hint, even when the file is outside the export profile.
+  function hasImages(bytes) {
+    const length = new DataView(bytes).getUint32(12, true);
+    const text = new TextDecoder().decode(new Uint8Array(bytes, 20, length));
+    if (!text.includes('"images"')) return false;
+    const {images} = JSON.parse(text);
+    return Array.isArray(images) && images.length > 0;
+  }
+
+  function offersPBR() {
+    return current?.unit?.finish === true && typeof library?.loadFinish === "function";
+  }
+  function exportBytes() {
+    if (!current?.manifest || $("workspace").inert ||
+        (pbr && (!pbr.bytes || pbr.key !== current.unit?.key))) {
+      throw new Error(t("Downloads paused."));
+    }
+    return pbr ? pbr.bytes : current.bytes;
+  }
+  function exportControls() {
+    const state = !pbr ? "off" : pbr.bytes ? "ready" : pbr.failed ? "error" : "loading";
+    const paused = state === "loading" || state === "error";
+    const status = t({
+      off:"Applies to GLB and JSON downloads. The preview and Blender file stay unchanged.",
+      loading:"Loading PBR files… Uncheck to cancel.",
+      error:"PBR unavailable. Retry or uncheck to download standard files.",
+      ready:pbr?.mapped ? "PBR ready. The preview uses material factors."
+        : "PBR ready. This module uses material factors only."
+    }[state]);
+    $("app").dataset.pbr = state;
+    $("pbr-controls").hidden = !offersPBR();
+    textured.checked = !!pbr;
+    $("pbr-state").textContent = status;
+    $("pbr-retry").hidden = state !== "error";
+    $("selection-state").textContent = pbr ? status : "";
+    // The dialog manages its own empty-selection buttons. Disable their
+    // fieldset independently so users can still edit or apply a selection.
+    $("selection-files").disabled = paused;
+    for (const id of ["part-glb", "part-json", "branch-glb", "branch-json"]) {
+      $(id).disabled = paused;
+    }
+    const unit = current?.unit;
+    if (!unit) return;
+    for (const type of ["glb", "json", "blend"]) {
+      const link = $("whole-" + type);
+      link.hidden = !unit[type];
+      if (type !== "blend" && pbr) {
+        // Drop the original URL even for middle-click and Save Link As.
+        // Construct a Blob only for the file explicitly requested.
+        link.removeAttribute("href");
+        link.setAttribute("role", "button");
+        link.setAttribute("aria-disabled", String(paused));
+        link.tabIndex = paused ? -1 : 0;
+      } else {
+        link.removeAttribute("role");
+        link.removeAttribute("aria-disabled");
+        link.removeAttribute("tabindex");
+        if (unit[type]) link.href = unit[type];
+        else link.removeAttribute("href");
+      }
+    }
+  }
+  function clearExport() {
+    cached = pbr = null;
+    combinations.close();
+  }
+  async function changePBR() {
+    if (!offersPBR() || $("workspace").inert) return;
+    clearExport();
+    const ticket = pbr = textured.checked ? {key:current.unit.key} : null;
+    exportControls();
+    if (!ticket) return;
+    // A fresh token distinguishes retries, cancellation and returning to
+    // the same unit. Neither the renderer nor the section tool sees this GLB.
+    try {
+      const bytes = await library.loadFinish(ticket.key);
+      if (pbr !== ticket) return;
+      if (!current.manifest) throw new Error(t("The JSON does not match this PCF assembly."));
+      ticket.mapped = globalThis.PCFExtract.inspect(bytes, current.manifest).mapped;
+      ticket.bytes = bytes;
+    } catch {
+      if (pbr !== ticket) return;
+      ticket.failed = true;
+    }
+    exportControls();
+  }
+  textured.onchange = changePBR;
+  $("pbr-retry").onclick = changePBR;
+  for (const type of ["glb", "json"]) {
+    const link = $("whole-" + type);
+    link.onkeydown = event => {
+      if (pbr && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        link.click();
+      }
+    };
+    link.onclick = event => {
+      if (!pbr) return;
+      event.preventDefault();
+      if (!pbr.bytes) return;
+      download({glb:exportBytes(), manifest:current.manifest}, type, current.unit.key);
+    };
+  }
+
   function download(data, format, name) {
+    exportBytes();
     const json = format === "json";
     const file = new Blob([json ? JSON.stringify(data.manifest, null, 2) + "\n" : data.glb],
       {type: json ? "application/json" : "model/gltf-binary"});
-    sendFile(file, name + "." + format);
+    sendFile(file, name + (pbr ? "-pbr" : "") + "." + format);
   }
   function sendFile(file, name) {
     const link = document.createElement("a");
@@ -556,7 +673,7 @@
       // of a larger branch, so its ID alone cannot identify a cached pair.
       if (cached?.mode !== mode || cached.id !== id) {
         cached = null;
-        cached = {mode, id, ...globalThis.PCFExtract[mode](current.bytes, current.manifest, id)};
+        cached = {mode, id, ...globalThis.PCFExtract[mode](exportBytes(), current.manifest, id)};
       }
       const name = (subtree ? "branch-" : "part-") + id.replace(/[^A-Za-z0-9_.-]+/g, "_").slice(0,160);
       download(cached,format,name);
@@ -614,14 +731,10 @@
     $("workspace").hidden = false;
     $("local").hidden = !!library;
     $("filename").textContent = title;
-    if (unit) {
-      $("unit").value = unit.key;
-      for (const type of ["glb", "json", "blend"]) {
-        const link = $("whole-" + type);
-        link.hidden = !unit[type];
-        if (unit[type]) link.href = unit[type];
-      }
-    }
+    $("texture-note").hidden = !!unit || !hasImages(bytes);
+    $("texture-note").textContent = $("texture-note").hidden ? "" :
+      t("Preview uses material factors. Supported GLB exports keep embedded textures.");
+    if (unit) $("unit").value = unit.key;
     for (const el of all("[data-view]")) press(el, el.dataset.view === "quarter");
     search();
     resize();
@@ -633,10 +746,13 @@
     $("workspace").inert = value;
     $("whole").inert = value || !current?.unit;
     $("other").inert = value;
+    if (value) $("pbr-controls").hidden = true;
+    else exportControls();
   }
 
   async function load(read, unit = null, part = null) {
     const ticket = ++request;
+    clearExport();
     notice("");
     busy(true);
     try {

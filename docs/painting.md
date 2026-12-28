@@ -139,8 +139,11 @@ embeds RGB8 textures and preserves the original opacity and surface factors.
 Only shared mesh and material records that need a separate finish are
 duplicated. The source geometry buffer stays byte-for-byte intact. Keep
 the new JSON beside the GLB because per-part material names can change.
-The inspection and kit tools operate on the untextured input before this
-step. A baked or packed result can include artwork with its own licence.
+For a [kit](kit.md), split the plain UV0 pair before applying the image.
+The [inspector](inspection.md#keep-embedded-finishes) can extract a
+painted part from the baked GLB together with its embedded colours.
+Use a PBR reader to see the paint. A baked or packed result can include
+artwork with its own licence.
 
 ## Return an edited shape
 
@@ -165,8 +168,7 @@ Apply your overlay to the returned working copy after fitting its geometry.
   interiors after converting to Blender's V direction. Touching boundaries
   are allowed. A valid triangle can occupy less than one texel. Increase
   resolution, adjust that layout in Blender or use the vector guide.
-- Use the [kit](kit.md) or [inspector](inspection.md) on an untextured
-  paint GLB with one UV set. The kit preserves packed UV bytes. The
+- Use a plain paint GLB with one UV set for layout checks. The kit preserves packed UV bytes. The
   [change reader](validation.md#compare-a-returned-part) reports changes to
   `texcoords` as well as geometry. Applying a PNG is a separate material
   edit. The original assembly remains available for further edits.

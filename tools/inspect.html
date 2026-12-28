@@ -39,6 +39,16 @@
     <input type="file" id="files" accept=".glb,.json" multiple hidden>
   </header>
 
+  <div id="pbr-controls" class="texture-strip" hidden>
+    <label>
+      <input id="pbr-export" type="checkbox" autocomplete="off" aria-describedby="pbr-state">
+      <span data-ui>Export textured GLB</span>
+    </label>
+    <span id="pbr-state" role="status"></span>
+    <button id="pbr-retry" type="button" hidden data-ui>Retry</button>
+  </div>
+  <p id="texture-note" class="texture-strip" role="status" hidden></p>
+
   <div id="notice" role="alert" hidden>
     <span id="message"></span><button id="dismiss" aria-label="Dismiss" type="button">×</button>
   </div>
@@ -271,14 +281,14 @@
     <div id="selection-list" role="group" aria-label="Matching parts"></div>
     <p id="selection-empty" hidden data-ui>No matching parts.</p>
   </div>
-  <p id="selection-note" data-ui>Whole meshes in this file’s coordinates. The section plane affects only the view.</p>
+  <p id="selection-note"><span data-ui>Whole meshes in this file’s coordinates. The section plane affects only the view.</span> <span id="selection-state" role="status"></span></p>
   <p id="selection-error" role="alert"></p>
   <div class="set-bottom">
     <button type="button" id="selection-apply" data-ui>Show checked</button>
-    <div id="selection-files">
+    <fieldset id="selection-files">
       <button type="button" id="selection-glb" title="Download checked parts as GLB">↓ GLB</button>
       <button type="button" id="selection-json" title="Download checked parts as JSON">↓ JSON</button>
-    </div>
+    </fieldset>
     <p id="selection-pair" data-ui>Add JSON to export.</p>
   </div>
 </dialog>
