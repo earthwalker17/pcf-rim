@@ -6,7 +6,9 @@ Use [tools/inspect.html](../tools/inspect.html) to inspect a PCF module at its s
 
 ## Try the inspection cover
 
-Build the [public example](quickstart.md), then open the viewer and drop the following two files together.
+In the standalone viewer, click **Try inspection cover**. Keep the `assets` folder next to `tools` for this option. Save the original pair with the top **GLB** and **JSON** buttons. The [sample data](../assets/manifest.json) is by PCF Rim contributors under CC BY-NC 4.0. The demo can also run without WebGL 2 by selecting individual parts in the list.
+
+To build a new copy, follow the [public example](quickstart.md), then open the viewer and drop these two files together.
 
 - `build/cover/installed.glb` provides the geometry.
 - `build/cover/installed.json` preserves the original mounting frames. You can also attach it after opening the GLB.
@@ -120,6 +122,27 @@ Some local catalogues supply both standard and textured versions of a module. **
 The supported maps are base colour, metallic-roughness and tangent-space normals. Use the embedded non-interlaced RGB8 PNGs produced by the PCF writers, up to 8192 pixels per axis. Export checks the PNG chunk layout, dimensions and CRCs without decoding pixels. Keep the standard pair for lossless kit assembly. For unique labels, start the [paint workbench](painting.md) from a clean paint layout. The tiled finish can reuse the same UV area many times.
 
 Use one module at a time on a shared-memory device. The viewer never retrieves external buffers or textures. Skinning, animation, compressed geometry and other extensions are outside this profile.
+
+### Preview an installed set from a catalogue
+
+A local catalogue can open a generated combination in a new tab. The top
+**GLB** and **JSON** controls save the entire combination as it was opened.
+Use **Combine** to take a smaller set. **Show all** restores only meshes in
+the open file. The link remembers the assembly and the active part. Keep
+the sidecar with the GLB to retain installation records.
+
+For catalogue authors, the optional `PCFLibrary.derive(key)` hook handles
+keys outside the fixed unit list. Resolve only a known recipe and return
+`{key, title, read}`, where `read()` supplies an installed `{glb, manifest}`
+pair. A recipe can call `PCFExtract.visible` on the original assembly and
+a verified list of mesh IDs. The result can also include an asynchronous
+`readFinish(stillCurrent)` function returning a matching textured GLB as an
+`ArrayBuffer`. Check `stillCurrent()` between file reads so a cancelled
+request releases its memory promptly. Store the recipe separately from the byte
+buffers. The menu keeps only the last generated entry. Use a short filename
+stem for each key, reject malformed recipes and never use fragment text as
+a filesystem path. The stand-alone viewer has no library and opens local
+files directly.
 
 ## Run the checks
 

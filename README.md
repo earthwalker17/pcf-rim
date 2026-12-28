@@ -12,6 +12,12 @@ The public toolkit runs on its own. You can build an assembly, extract one compo
 
 The character study and service bay use this same workflow. Their shape data, renders and source references remain outside the public checkout. See [project status](docs/status.md) for measurements and [distribution scope](NOTICE.md) for the distinction between software and artwork.
 
+## Explore the sample in a browser
+
+[Download the repository](https://github.com/earthwalker17/pcf-rim/archive/refs/heads/main.zip), extract it and open [tools/inspect.html](tools/inspect.html) from the extracted folder. Choose **Try inspection cover**. Select `lid.screw.02`, then **Isolate**. **Show all** restores the complete cover. Use **Section** to see how the screws meet the panel.
+
+The [offline viewer](docs/inspection.md) works without a server or a Blender installation. The top **GLB** and **JSON** buttons save the [sample data](assets/manifest.json) for use in an editor. The sample artwork is by PCF Rim contributors under CC BY-NC 4.0.
+
 ## Try it in two commands
 
 From a checkout with **Python 3.10+** and **Blender 4.5 LTS** available, run the following commands. Set `BLENDER` to the executable path if the launcher cannot find it. Use a fresh example folder and save personal edits elsewhere. The sample command checks all output names before writing so that an existing cover stays usable for reinstallation.
@@ -60,4 +66,4 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 
 Use the [test commands](CONTRIBUTING.md#check-a-change) before changing the exchange format. [Project status](docs/status.md) lists the checked use cases and measurement limits.
 
-The standalone Python, Node.js and browser tools use MIT. Blender integrations use GPL-3.0-or-later. The [artwork manifest](assets/manifest.json) lists three images under CC BY-NC 4.0. Those entries exclude generated `.blend` and `.glb` files. See the [rights notice](NOTICE.md) for coverage and exclusions.
+The standalone Python, Node.js and browser tools use MIT. Blender integrations use GPL-3.0-or-later. The [artwork manifest](assets/manifest.json) credits PCF Rim contributors for three images and the bundled inspection cover, including the downloadable GLB and JSON. These assets use CC BY-NC 4.0. See the [rights notice](NOTICE.md) for coverage and exclusions.

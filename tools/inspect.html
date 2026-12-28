@@ -34,6 +34,10 @@
     </nav>
     <div id="local" hidden>
       <span id="filename"></span>
+      <div id="example-files" class="files" hidden>
+        <button type="button" id="example-glb" title="Download the example GLB">GLB</button>
+        <button type="button" id="example-json" title="Download the example JSON">JSON</button>
+      </div>
       <button type="button" data-open data-ui>Open files</button>
     </div>
     <input type="file" id="files" accept=".glb,.json" multiple hidden>
@@ -85,8 +89,12 @@
         <div class="eyebrow" data-ui>Offline workspace</div>
         <h2 data-ui>Inspect a local assembly</h2>
         <p data-ui>Drop one PCF GLB here. Include its matching JSON to download individual parts.</p>
-        <button class="primary" type="button" data-open data-ui>Choose files</button>
+        <div class="start-actions">
+          <button class="primary" type="button" data-open data-ui>Choose files</button>
+          <button type="button" id="example" hidden>Try inspection cover</button>
+        </div>
         <small data-ui>Files stay on this device.</small>
+        <small id="example-credit" hidden>Inspection cover by PCF Rim contributors · <a href="../NOTICE.md" target="_blank" rel="noopener">CC BY-NC 4.0</a></small>
       </div>
     </section>
   </main>
@@ -314,6 +322,7 @@
 <script src="inspect-sheet.js"></script>
 <script src="inspect-render.js"></script>
 <script src="inspect-extract.js"></script>
+<script src="../assets/inspection-cover.js"></script>
 <!-- PCF_LIBRARY -->
 <script src="inspect-selection.js"></script>
 <script src="inspect-plane.js"></script>

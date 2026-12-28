@@ -4,3 +4,4 @@
 *.glb binary
 *.jpg binary
 *.ps1 text eol=crlf
+assets/inspection-cover.js linguist-generated=true

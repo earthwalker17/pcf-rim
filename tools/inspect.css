@@ -139,6 +139,17 @@ h1 { padding-left: 15px; margin-left: 5px; border-left: 1px solid #405666; font-
 .primary { padding: 10px 21px; margin: 24px 12px 0 0; font-size: 15px; background: var(--heat); color: var(--floor); border-color: transparent; font-weight: 650; }
 .primary:enabled:hover { color: var(--floor); background: #ffca91; }
 .entry small { color: var(--dim); display: inline-block; margin-top: 12px; }
+#example-credit { display: block; line-height: 1.5; margin-top: 5px; }
+#example-credit a { white-space: nowrap; text-decoration: underline; }
+.start-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
+.start-actions button { min-height: 44px; margin: 0; padding: 9px 15px; }
+#example { color: var(--ice); border-color: #57798f; }
+#example-files { gap: 5px; }
+#example-files button { font: inherit; color: var(--ice); padding-inline: 9px; }
+@media (max-width: 620px) {
+  .start-actions { justify-content: center; }
+  .start-actions button { flex: 1 0 auto; }
+}
 
 /* The instrument and the list each have their own scroll and focus boundary. */
 #workspace {

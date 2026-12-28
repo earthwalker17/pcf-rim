@@ -79,6 +79,8 @@
     "Could not load the assembly.": "无法载入总成。", "Could not save this part.": "无法下载此件。",
     "Select one GLB and optionally one JSON.": "请选择一个 GLB，可随附一个 JSON。",
     "The JSON does not match this PCF assembly.": "JSON 与当前 PCF 总成不匹配。",
+    "Optional. This export reads the entire textured assembly once.": "可选。带贴图导出会临时读取整台机甲的贴图版。",
+    "Invalid assembly key.": "装配编号无效。",
     "This part ID is absent from the current unit.": "当前单元没有这个零件 ID。",
     "The extractor only supports individual mesh parts.": "导出工具只支持独立网格零件。"
   };
@@ -109,7 +111,7 @@
   let current, selected = null, only = false, mark = true, finish = "material";
   let request = 0, cached = null, focusItem = null;
   const textured = $("pbr-export");
-  let pbr = null;
+  let pbr = null, composite = null, extraOption = null;
 
   function add(container, tag, value) {
     const el = document.createElement(tag);
@@ -551,7 +553,8 @@
   }
 
   function offersPBR() {
-    return current?.unit?.finish === true && typeof library?.loadFinish === "function";
+    return typeof current?.readFinish === "function" ||
+      (current?.unit?.finish === true && typeof library?.loadFinish === "function");
   }
   function exportBytes() {
     if (!current?.manifest || $("workspace").inert ||
@@ -564,7 +567,8 @@
     const state = !pbr ? "off" : pbr.bytes ? "ready" : pbr.failed ? "error" : "loading";
     const paused = state === "loading" || state === "error";
     const status = t({
-      off:"Applies to GLB and JSON downloads. The preview and Blender file stay unchanged.",
+      off:current?.readFinish ? "Optional. This export reads the entire textured assembly once."
+        : "Applies to GLB and JSON downloads. The preview and Blender file stay unchanged.",
       loading:"Loading PBR files… Uncheck to cancel.",
       error:"PBR unavailable. Retry or uncheck to download standard files.",
       ready:pbr?.mapped ? "PBR ready. The preview uses material factors."
@@ -586,8 +590,11 @@
     if (!unit) return;
     for (const type of ["glb", "json", "blend"]) {
       const link = $("whole-" + type);
-      link.hidden = !unit[type];
-      if (type !== "blend" && pbr) {
+      // A derived catalogue entry has no file URL. Its two downloads must
+      // refer to the exact bytes and sidecar now open in the viewer.
+      const inline = type !== "blend" && typeof unit.read === "function";
+      link.hidden = !inline && !unit[type];
+      if (inline || (type !== "blend" && pbr)) {
         // Drop the original URL even for middle-click and Save Link As.
         // Construct a Blob only for the file explicitly requested.
         link.removeAttribute("href");
@@ -616,7 +623,8 @@
     // A fresh token distinguishes retries, cancellation and returning to
     // the same unit. Neither the renderer nor the section tool sees this GLB.
     try {
-      const bytes = await library.loadFinish(ticket.key);
+      const bytes = current.readFinish ? await current.readFinish(() => ticket === pbr)
+        : await library.loadFinish(ticket.key);
       if (pbr !== ticket) return;
       if (!current.manifest) throw new Error(t("The JSON does not match this PCF assembly."));
       ticket.mapped = globalThis.PCFExtract.inspect(bytes, current.manifest).mapped;
@@ -629,18 +637,21 @@
   }
   textured.onchange = changePBR;
   $("pbr-retry").onclick = changePBR;
+  function inlinePair() {
+    return !!pbr || typeof current?.unit?.read === "function";
+  }
   for (const type of ["glb", "json"]) {
     const link = $("whole-" + type);
     link.onkeydown = event => {
-      if (pbr && (event.key === "Enter" || event.key === " ")) {
+      if (inlinePair() && (event.key === "Enter" || event.key === " ")) {
         event.preventDefault();
         link.click();
       }
     };
     link.onclick = event => {
-      if (!pbr) return;
+      if (!inlinePair()) return;
       event.preventDefault();
-      if (!pbr.bytes) return;
+      if ($("workspace").inert || !current.manifest || (pbr && !pbr.bytes)) return;
       download({glb:exportBytes(), manifest:current.manifest}, type, current.unit.key);
     };
   }
@@ -734,6 +745,14 @@
     $("texture-note").hidden = !!unit || !hasImages(bytes);
     $("texture-note").textContent = $("texture-note").hidden ? "" :
       t("Preview uses material factors. Supported GLB exports keep embedded textures.");
+    if (unit?.read && unit !== composite) {
+      // Keep just the last recipe, never its loaded buffers. This also
+      // permits switching back via the menu and browser history.
+      extraOption?.remove();
+      composite = unit;
+      extraOption = add($("unit"), "option", unit.title);
+      extraOption.value = unit.key;
+    }
     if (unit) $("unit").value = unit.key;
     for (const el of all("[data-view]")) press(el, el.dataset.view === "quarter");
     search();
@@ -756,24 +775,44 @@
     notice("");
     busy(true);
     try {
-      const data = await read();
+      // A derived reader can skip expensive extraction if a newer request
+      // superseded it while waiting for a shared source file.
+      const data = await read(() => ticket === request);
       if (ticket !== request) return;
       if (data.glb) open(data.glb, data.manifest, unit ? unit.title : data.title, unit, part);
       else {
         pair(data.manifest);
         details();
       }
+      // Replacing either input ends the example session. In particular a
+      // newly attached sidecar must not be offered as the supplied original.
+      current.readFinish = data.readFinish;
+      current.example = data.example;
+      $("example-files").hidden = !current.example;
     } catch (error) {
       if (ticket !== request) return;
       notice("Could not load the assembly.", error);
       if (current?.unit) {
         $("unit").value = current.unit.key;
         address(true);
-      }
+      } else if (library) $("unit").selectedIndex = -1;
     } finally {
       if (ticket === request) busy(false);
     }
   }
+
+  function example() {
+    const decode = lines => Uint8Array.from(atob(lines.join("")), c => c.charCodeAt(0));
+    const glb = decode(globalThis.PCFCover.glb);
+    const json = decode(globalThis.PCFCover.json);
+    const manifest = JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(json));
+    return {glb:glb.buffer, manifest, title:"Inspection cover · CC BY-NC 4.0", example:{glb,json}};
+  }
+  for (const ext of ["glb", "json"]) $("example-" + ext).onclick = () => {
+    if (!current?.example || $("workspace").inert) return;
+    const type = ext === "json" ? "application/json" : "model/gltf-binary";
+    sendFile(new Blob([current.example[ext]], {type}), "installed." + ext);
+  };
 
   function files(input) {
     const glb = input.filter(f => /\.glb$/i.test(f.name));
@@ -832,11 +871,25 @@
   }
   function route() {
     const params = new URLSearchParams(location.hash.slice(1));
-    const unit = library.units.find(u => u.key === params.get("unit")) || library.units[0];
+    const key = params.get("unit");
+    let unit = library.units.find(u => u.key === key);
+    if (key !== null && typeof library.derive === "function") {
+      try {
+        if (params.getAll("unit").length !== 1) throw new Error(t("Invalid assembly key."));
+        if (!unit) unit = composite?.key === key ? composite : library.derive(key);
+        if (!unit || unit.key !== key || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,155}$/.test(key)) {
+          throw new Error(t("Invalid assembly key."));
+        }
+      } catch (error) {
+        load(() => { throw error; });
+        return;
+      }
+    }
+    unit ??= library.units[0];
     const part = params.get("part") || null;
     if (unit !== current?.unit) {
       $("unit").value = unit.key;
-      load(() => library.load(unit.key), unit, part);
+      load(valid => unit.read ? unit.read(valid) : library.load(unit.key), unit, part);
     } else {
       // A back navigation can supersede an in-flight read of a different unit.
       ++request;
@@ -860,5 +913,9 @@
     route();
   } else {
     $("welcome").hidden = false;
+    if (globalThis.PCFCover) {
+      $("example").hidden = $("example-credit").hidden = false;
+      $("example").onclick = () => load(example);
+    }
   }
 })();

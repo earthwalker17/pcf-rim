@@ -2,6 +2,23 @@
   "schema_version": 1,
   "artworks": [
     {
+      "file": "inspection-cover.js",
+      "title": "Inspection cover and installation records for the offline viewer",
+      "creator": "PCF Rim contributors",
+      "license": "CC-BY-NC-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+      "source": "../examples/access_cover.py",
+      "basis": "Original demonstration geometry and materials. The data file holds the two unmodified public sample exports in base64. It contains no external references, embedded images or private assets.",
+      "blender": "4.5.3 LTS",
+      "build": "python tools/run_blender.py blender/assembly_cli.py --sample build/cover",
+      "pack": "python tools/pack_cover.py build/cover build/inspection-cover.js",
+      "sha256": "e333bd841c17be80523365036124cae10bb71f8056812d26b28f64b0a752ac9c",
+      "files": {
+        "installed.glb": "e505b4107732dc9345cb852a45208986b3256577d83f96c7fa0bf27c4cdf8f72",
+        "installed.json": "ebb113056a8cda0910978506fdbc111c52e346729e09b92ac209e4962e004540"
+      }
+    },
+    {
       "file": "access-cover.png",
       "title": "Inspection cover, exploded studio view",
       "creator": "PCF Rim contributors",

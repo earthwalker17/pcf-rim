@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: MIT
 """Confirm the public illustration remains traceable and self-contained."""
 
+import base64
 import hashlib
 import json
 import struct
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 import zlib
@@ -16,6 +18,39 @@ class ArtworkTests(unittest.TestCase):
 
     def test_documented_inspector(self):
         self.check_artwork("inspector.png", "tools/inspect.html")
+
+    def test_portable_inspection_cover(self):
+        from pcf.audit import audit_files
+        from pcf.glb import read_glb
+        from tools.pack_cover import PREFIX, transport
+
+        row, raw = self.artwork("inspection-cover.js", "examples/access_cover.py")
+        prefix = PREFIX.encode("ascii")
+        self.assertTrue(raw.startswith(prefix) and raw.endswith(b";\n"))
+        payload = json.loads(raw[len(prefix) : -2])
+        self.assertEqual(set(payload), {"glb", "json"})
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for key, chunks in payload.items():
+                data = base64.b64decode("".join(chunks), validate=True)
+                filename = f"installed.{key}"
+                self.assertEqual(hashlib.sha256(data).hexdigest(), row["files"][filename])
+                (root / filename).write_bytes(data)
+            self.assertEqual(transport(root), raw)
+            model, side = root / "installed.glb", root / "installed.json"
+            stats = audit_files(model, side)
+            self.assertEqual(stats["node_count"], 13)
+            self.assertEqual(stats["part_count"], 11)
+            doc = read_glb(model)
+            self.assertEqual(len(doc["buffers"]), 1)
+            self.assertNotIn("uri", doc["buffers"][0])
+            self.assertFalse({"images", "textures", "extensionsUsed", "animations"} & doc.keys())
+            ids = {n["extras"]["pcf_id"] for n in doc["nodes"]}
+            expected = {"lid", "port", "port.frame", "port.seal", "lid.panel"}
+            self.assertEqual(ids, expected | {f"lid.screw.{i:02}" for i in range(1, 9)})
+            side.write_bytes(side.read_bytes() + b" ")
+            with self.assertRaisesRegex(ValueError, "Different bytes"):
+                transport(root)
 
     def test_documented_section(self):
         row, raw = self.artwork("cover-section.svg", "tools/section.cjs")
