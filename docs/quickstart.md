@@ -21,7 +21,7 @@ Open [the local viewer](../tools/inspect.html) from the checkout. Drop `installe
 
 ## Edit and export
 
-To work interactively, follow the [Blender sidebar guide](sidebar.md). The command-line entry points also work without the sidebar.
+To work interactively, follow the [Blender sidebar guide](sidebar.md). The command-line entry points also work without the sidebar. Choose new output names for each run. Before opening the input, the command checks the requested `.blend`, the `.glb` and its companion `.json`. An existing file at any of these destinations stops the operation. Keep earlier copies available for comparison.
 
 ```sh
 python tools/run_blender.py blender/assembly_cli.py --open build/cover/access-cover.blend --list

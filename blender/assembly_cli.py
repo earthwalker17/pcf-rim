@@ -14,6 +14,31 @@ from pcf_blend import clean_scene, index_parts, make_unique, restore_mounts
 from pcf_blend.exchange import export
 
 
+def check_outputs(project, exchange):
+    """Reject conflicts for the whole operation before opening an input."""
+    outputs = []
+    if project:
+        if project.suffix.lower() != ".blend":
+            raise ValueError("Expected a .blend destination")
+        outputs.append(project)
+    if exchange:
+        if exchange.suffix.lower() != ".glb":
+            raise ValueError("Expected a GLB destination")
+        outputs.extend((exchange, exchange.with_suffix(".json")))
+    paths = set()
+    for path in outputs:
+        real = path.parent.resolve() / path.name
+        # Also check the resolved name when a not-yet-created parent is
+        # followed by '..'. Creating directories can expose an existing file.
+        if path.is_symlink() or path.exists() or real.exists() or real.is_symlink():
+            raise ValueError(f"Choose a new output name: {path}")
+        if any(not p.is_dir() and (p.is_symlink() or p.exists()) for p in path.parents):
+            raise ValueError(f"Parent is not a folder: {path}")
+        if any(real == p or real in p.parents or p in real.parents for p in paths):
+            raise ValueError(f"Conflicting output paths: {path}")
+        paths.add(real)
+
+
 def save(path):
     path = Path(path).absolute()
     if path.suffix.lower() != ".blend":
@@ -102,11 +127,19 @@ def main(argv):
         return
     if not args.open:
         p.error("Choose --sample or --open")
-    if args.save and args.save.resolve() == args.open.resolve():
-        p.error("Choose a new output file to preserve the input")
+    if not args.open.is_file():
+        p.error(f"Missing input file: {args.open}")
+    try:
+        check_outputs(args.save, args.export)
+    except (ValueError, OSError, RuntimeError) as exc:
+        p.error(str(exc))
     if (args.restore or args.unique or args.offset) and not (args.save or args.export):
         p.error("Choose --save or --export to keep edits")
-    bpy.ops.wm.open_mainfile(filepath=str(args.open.resolve()), load_ui=False, use_scripts=False)
+    result = bpy.ops.wm.open_mainfile(
+        filepath=str(args.open.resolve()), load_ui=False, use_scripts=False
+    )
+    if result != {"FINISHED"}:
+        raise RuntimeError(f"Could not open {args.open}")
     bpy.context.preferences.filepaths.save_version = 0
     parts = index_parts()
     if not parts:
