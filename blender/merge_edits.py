@@ -28,6 +28,7 @@ class _Revision(NamedTuple):
     root: str
     cuts: list
     records: dict
+    layouts: dict
     sharing: set
     payloads: dict
 
@@ -101,6 +102,7 @@ def _stage(path, selected, digest, folder):
     # Clearing slots resets face indices. Capture the complete branch first,
     # including parts declared in an overlapping but independent component.
     records = component._records(parts, branch, anchors)
+    layouts = component._layouts(parts, branch, validate=payloads)
     sharing = _sharing(parts, branch.difference(selected))
     meshes = {parts[uid].data for uid in selected}
     for mesh in meshes:
@@ -110,7 +112,7 @@ def _stage(path, selected, digest, folder):
     folder.mkdir()
     for uid, (staged, _) in payloads.items():
         bpy.data.libraries.write(str(staged), {parts[uid].data}, compress=False)
-    return _Revision(root, cuts, records, sharing, payloads)
+    return _Revision(root, cuts, records, layouts, sharing, payloads)
 
 
 def _source(parts, revisions):
@@ -136,6 +138,9 @@ def _source(parts, revisions):
                 chain.add(key)
                 key = parts[key]["pcf_parent"]
         component._compare(None, expected, untouched)
+        component._check_layouts(
+            component._layouts(parts, branch), revision.layouts, revision.payloads
+        )
         if revision.sharing != _sharing(parts, branch.difference(revision.payloads)):
             raise ValueError(f"Undeclared change to mesh sharing: {revision.root}")
     # A mesh ancestor that was only an empty anchor in a component must be
@@ -173,7 +178,7 @@ def _check_destination(parts, expected):
     component._compare(None, expected, component._records(chain, set(chain), set()))
 
 
-def _replace(obj, staged, indices, expected, shared):
+def _replace(obj, staged, indices, expected, shared, layout):
     uid = obj["pcf_id"]
     old, original_name = obj.data, obj.data.name
     with bpy.data.libraries.load(str(staged), link=False) as (available, requested):
@@ -199,6 +204,8 @@ def _replace(obj, staged, indices, expected, shared):
     new.update()
     if tuple(new.materials) != tuple(old.materials) or component._geometry(new) != expected:
         raise ValueError(f"Geometry or materials changed in transit: {uid}")
+    if component._layout(new) != layout:
+        raise ValueError(f"UV layout changed in transit: {uid}")
     obj.data = new
     if old.users:
         new.name = f"{uid}.edit"
@@ -225,7 +232,7 @@ def _inventory(edited):
                 data_name = None
             else:
                 if obj.data not in shapes:
-                    shapes[obj.data] = component._geometry(obj.data)
+                    shapes[obj.data] = component._geometry(obj.data), component._layout(obj.data)
                 shape = shapes[obj.data]
         objects[obj.name] = (
             uid,
@@ -249,18 +256,22 @@ def _install(parts, revisions, chain, selected):
     for revision in revisions:
         for uid, (staged, indices) in revision.payloads.items():
             shape = revision.records[uid][2]
-            _replace(parts[uid], staged, indices, shape[1], uid in shared)
+            _replace(
+                parts[uid], staged, indices, shape[1], uid in shared, revision.layouts.get(uid, ())
+            )
             parent, mount, _ = chain[uid]
             chain[uid] = parent, mount, shape
     bpy.context.view_layer.update()
     return before
 
 
-def _verify(ready, before, chain, selected):
+def _verify(ready, before, chain, selected, layouts):
     parts = component._open(ready)
     _check_destination(parts, chain)
     if _inventory(selected) != before:
         raise ValueError("Unrelated geometry, names, links or scene context changed")
+    if component._layouts(parts, selected) != layouts:
+        raise ValueError("An installed UV layout changed on reopening")
     users = Counter(o.data for o in bpy.data.objects if o.type == "MESH")
     for uid in selected:
         mesh = parts[uid].data
@@ -275,6 +286,8 @@ def merge(source, requests, output, *, onto=None):
     Every changed mesh must be declared in its own component. Different files
     may contain the same unedited neighbours. An optional enhanced scene must
     match the source geometry, slot names and placements on each edited chain.
+    Existing UV layouts on the edited destination objects must match the
+    extraction source before the incoming geometry replaces their meshes.
     """
     if not bpy.app.background:
         raise RuntimeError("Use a fresh background Blender process")
@@ -295,16 +308,28 @@ def merge(source, requests, output, *, onto=None):
         parts = component._open(source, layout=source == destination)
         chain = _source(parts, revisions)
         if destination != source:
+            templates = component._layouts(parts, selected)
             del parts
             bpy.ops.wm.read_factory_settings(use_empty=True)
             parts = component._open(destination, layout=True)
             _check_destination(parts, chain)
+            # Compare the two unedited installations. The revision can have a
+            # different loop count, so copying destination UVs by index is unsafe.
+            for uid, layout in component._layouts(parts, selected).items():
+                if templates.get(uid) != layout:
+                    raise ValueError(f"Destination UV layout differs from extraction source: {uid}")
+        layouts = {
+            uid: revision.layouts[uid]
+            for revision in revisions
+            for uid in revision.payloads
+            if uid in revision.layouts
+        }
         before = _install(parts, revisions, chain, selected)
         del parts, revisions
         ready = folder / "working-copy.blend"
         component._save(ready)
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        count = _verify(ready, before, chain, selected)
+        count = _verify(ready, before, chain, selected, layouts)
         component._publish(ready, output)
     return {
         "edited_ids": ordered,

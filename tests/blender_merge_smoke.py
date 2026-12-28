@@ -4,6 +4,7 @@
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import TestCase
 
 import bpy
 from mathutils import Matrix
@@ -223,6 +224,84 @@ def _reject(source, edits, output, *, onto=None):
         assert cli._digest(output) == previous
 
 
+def _paint_checks(folder, source, plain_edit):
+    """Protect an installed drawing while permitting intentional topology and UV edits."""
+    from paint_cli import paint
+
+    case = TestCase()
+    base, target, shifted = (folder / f"uv-{n}.blend" for n in ("base", "target", "shifted"))
+    refused = folder / "uv-refused.blend"
+    paint(source, base, ids=[FIRST])
+    # A geometry-only component from the edition without UV0 used to silently
+    # strip PCF Paint from this installation, even though all slot names match.
+    with case.assertRaisesRegex(ValueError, "Destination UV"):
+        merging.merge(source, [(plain_edit, FIRST)], refused, onto=base)
+    parts = cli._open(base)
+    template = cli._layout(parts[FIRST].data)
+    assert template[0][0] == "PCF Paint"
+    _roughness().default_value = 0.5
+    cli._save(target)
+    # The same geometry and named layer with a different valid drawing.
+    for corner in parts[FIRST].data.uv_layers[0].uv:
+        corner.vector = tuple(x * 0.5 for x in corner.vector)
+    cli._save(shifted)
+
+    pair, edit = folder / "uv-pair.blend", folder / "uv-edit.blend"
+    cli.group(base, pair, ["port", FIRST, SECOND], [FIRST, SECOND])
+    parts = cli._open(pair)
+    original = parts[FIRST].data
+    assert original == parts[SECOND].data
+    original.calc_loop_triangles()
+    # Give each triangle its own corners, preserving its original material.
+    mesh = bpy.data.meshes.new("Triangulated")
+    mesh.from_pydata(
+        [tuple(v.co) for v in original.vertices],
+        [],
+        [tuple(t.vertices) for t in original.loop_triangles],
+    )
+    assert len(mesh.loops) > len(original.loops)
+    for slot in original.materials:
+        mesh.materials.append(slot)
+    layer = mesh.uv_layers.new(name="PCF Paint", do_init=False)
+    layer.active_render = True
+    for poly, triangle in zip(mesh.polygons, original.loop_triangles, strict=True):
+        poly.material_index = triangle.material_index
+        for dst, src in zip(poly.loop_indices, triangle.loops, strict=True):
+            p = original.uv_layers[0].uv[src].vector
+            layer.uv[dst].vector = tuple(0.25 + x * 0.5 for x in p)
+    mesh.update()
+    parts[FIRST].data = mesh
+    updated = cli._layout(mesh, validate=True)
+    assert updated != template
+    cli._save(edit)
+    collapsed, missing = folder / "uv-flat.blend", folder / "uv-missing.blend"
+    layer.uv[0].vector = tuple(layer.uv[1].vector)
+    cli._save(collapsed)
+    mesh.uv_layers.remove(layer)
+    cli._save(missing)
+
+    with case.assertRaisesRegex(ValueError, "Destination UV"):
+        merging.merge(base, [(edit, FIRST)], refused, onto=shifted)
+    with case.assertRaisesRegex(ValueError, "Invalid PCF Paint UV0"):
+        merging.merge(base, [(collapsed, FIRST)], refused)
+    with case.assertRaisesRegex(ValueError, "Missing.*UV"):
+        merging.merge(base, [(missing, FIRST)], refused)
+    with case.assertRaisesRegex(ValueError, "Missing.*UV"):
+        cli.install(base, missing, FIRST, refused)
+    assert not refused.exists()
+
+    direct, studio = folder / "uv-direct.blend", folder / "uv-studio.blend"
+    cli.install(base, edit, FIRST, direct)
+    merging.merge(base, [(edit, FIRST)], studio, onto=target)
+    for output in (direct, studio):
+        parts = cli._open(output)
+        assert cli._layout(parts[FIRST].data) == updated
+        assert cli._layout(parts[SECOND].data) == template
+        assert parts[SECOND].data == parts[PEER].data and parts[PEER].data.users == 7
+        if output == studio:
+            assert _roughness().default_value == 0.5
+
+
 def check(folder):
     source, stale = folder / "source.blend", folder / "revision.blend"
     before = _source(source, stale)
@@ -266,6 +345,7 @@ def check(folder):
     _reject(source, [(seal, SEAL)], refused, onto=folder / "wrong-ancestor.blend")
     assert all(cli._digest(p) == checksum for p, checksum in inputs.items())
     assert set(folder.rglob("*.blend")) == set(inputs) | {plain, result}
+    _paint_checks(folder, source, first)
     clean_scene()
 
 

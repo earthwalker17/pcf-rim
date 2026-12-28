@@ -58,6 +58,13 @@ geometry, the geometry of its mesh ancestors, its ancestor chain, mounting
 transforms and slot names. Other scene objects may differ. Consequently a
 change elsewhere on the destination need not be lost.
 
+For a target with existing UVs, use the same unedited layout for extraction.
+The tool rejects a different starting layout, including a component from an
+assembly without UVs. A geometry edit can include revised UVs. Keep the
+original layer names in order. Each [PCF Paint](painting.md) mesh requires
+one active UV0 layer. Inspect the design against the revised template after
+changing topology. Reopening the output checks each returned layout.
+
 ## Declare all geometry changes
 
 - Supply one `--edit FILE ID` per changed mesh. You may name the same file

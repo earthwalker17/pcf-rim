@@ -125,6 +125,13 @@ Open `working.blend` and inspect the fit. The selected screw has its own mesh. S
 
 The transfer uses the edited mesh’s local vertex coordinates, topology, mesh data layers and per-face material indices. The working copy always uses the original material datablocks. Shader edits in the component remain local previews. You may reassign faces among existing slots. Keep the slot names, count and order unchanged. New materials, altered shaders, objects, text blocks, scene settings and scripts from the component are excluded.
 
+When a part has UV layers, keep their names and order. The installer checks
+the layers again after reopening the working copy. With [PCF Paint](painting.md),
+keep one active render layer named `PCF Paint`. Geometry edits can include
+a new layout. The tool checks the triangle corners of the edited mesh for
+inverted, collapsed or overlapping UVs. Inspect the fit of any pre-existing
+artwork before using it on a changed layout.
+
 ## Confirm the exported edit
 
 Choose the check for the working copy you created. Both examples assume
@@ -163,7 +170,7 @@ material grouping separately.
 
 - Use a local, static PCF assembly of plain mesh objects and empty mounts. Restore detached or exploded parts first. The selected chain requires installed transforms, identity parent inverses, object parenting and mesh-level materials. Apply intended modelling operations before extraction or installation. Constraints, unapplied modifiers, animation data, vertex groups, shape keys, instances, empty material slots and object-level overrides are unsupported.
 - The branch supports self-contained materials with local built-in nodes. Script nodes and dependencies on other datablocks such as images, external node groups or texture-coordinate objects are rejected. Ordinary internal text notes may remain in the full file. The launcher disables automatic script execution. Linked libraries, external text files and text registered as a module are refused. Only use trusted source files.
-- The edited file must contain the original branch and its empty ancestor chain. Return a single-user mesh. Changes to other parts’ vertices, edges, polygon topology or material indices are rejected. An edit limited to UVs, normals, smoothing or shader settings does not count as a geometry change.
+- The edited file must contain the original branch and its empty ancestor chain. Return a single-user mesh. Changes to other parts’ vertices, edges, polygon topology, UVs or material indices are rejected. An edit limited to UVs, normals, smoothing or shader settings does not count as a geometry change.
 - The tool detects changed mounting transforms. It cannot distinguish a desired shape edit from accidentally moving vertices in Edit Mode. Check clearances, seams and any contact-point metadata after installation. Re-export the working copy and its placement manifest together using the [exchange workflow](validation.md).
 - Budget temporary disk space for each staged branch and its compressed output, or for a new full working copy during installation. Branches are processed serially. The temporary transfer library contains one mesh with its materials removed. The original model is opened separately and supplies the material slots.
 

@@ -17,7 +17,8 @@ from tempfile import TemporaryDirectory
 import bpy
 from mathutils import Matrix, Vector
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+_HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(_HERE), str(_HERE.parent / "src")]
 from pcf_blend import index_parts  # noqa: E402
 from pcf_blend.assembly import ID_RE, flatten, matrix  # noqa: E402
 from pcf_blend.exchange import descendants  # noqa: E402
@@ -521,6 +522,65 @@ def _geometry(mesh):
     return h.digest()
 
 
+def _layout(mesh, *, validate=False):
+    """Bind UVs to their actual face corners without counting them as geometry edits."""
+    if not mesh.uv_layers:
+        return ()
+    mesh.calc_loop_triangles()
+    triangles = _values(mesh.loop_triangles, "loops", 3)
+    topology = hashlib.sha256(_values(mesh.loops, "vertex_index"))
+    topology.update(triangles)
+    topology.update(_values(mesh.loop_triangles, "polygon_index"))
+    layers = []
+    for layer in mesh.uv_layers:
+        values = _values(layer.uv, "vector", 2, "f")
+        if len(values) != 2 * len(mesh.loops):
+            raise ValueError(f"Incomplete UV layer on {mesh.name}: {layer.name}")
+        if validate and layer.name == "PCF Paint":
+            # A topology edit may legitimately add or reorder corners. Audit the
+            # edited triangulation, never apply a list of UVs by old loop index.
+            import numpy as np
+
+            from pcf.uv_audit import verify
+
+            if len(mesh.uv_layers) != 1 or not layer.active or not layer.active_render:
+                raise ValueError(f"Expected a single active PCF Paint UV0 on {mesh.name}")
+            try:
+                verify(
+                    np.frombuffer(values, dtype=np.float32).reshape(-1, 2),
+                    np.frombuffer(triangles, dtype=np.int32).reshape(-1, 3),
+                )
+            except ValueError as error:
+                raise ValueError(f"Invalid PCF Paint UV0 on {mesh.name}: {error}") from error
+        signature = topology.copy()
+        signature.update(values)
+        layers.append((layer.name, layer.active, layer.active_render, signature.digest()))
+    return tuple(layers)
+
+
+def _layouts(parts, keys, *, validate=()):
+    """Keep only small, plain fingerprints. Declared edits are already single-user."""
+    cache, layouts = {}, {}
+    for uid in keys:
+        obj = parts[uid]
+        if obj.type == "MESH" and obj.data.uv_layers:
+            if obj.data not in cache:
+                cache[obj.data] = _layout(obj.data, validate=uid in validate)
+            layouts[uid] = cache[obj.data]
+    return layouts
+
+
+def _check_layouts(before, after, selected):
+    """Allow a revised mapping alongside a declared geometry edit, never a lost layer."""
+    for uid in before.keys() | after.keys():
+        old, new = before.get(uid, ()), after.get(uid, ())
+        if uid not in selected:
+            if old != new:
+                raise ValueError(f"Undeclared UV change on {uid}")
+        elif [layer[0] for layer in new[: len(old)]] != [layer[0] for layer in old]:
+            raise ValueError(f"Missing, renamed or reordered UV layer on {uid}")
+
+
 def _records(parts, branch, anchors):
     cache, records = {}, {}
     for uid in branch | anchors:
@@ -558,6 +618,7 @@ def _edited(path, uid, digest, staged):
     if mesh.validate(verbose=False, clean_customdata=False):
         raise ValueError(f"Invalid edited mesh: {uid}")
     records = _records(parts, branch, anchors)
+    layouts = _layouts(parts, branch, validate={uid})
     indices = _values(mesh.polygons, "material_index")
     if min(indices) < 0 or max(indices) >= len(mesh.materials):
         raise ValueError(f"Invalid face material on {uid}")
@@ -568,7 +629,7 @@ def _edited(path, uid, digest, staged):
     if any(mesh in users for users in bpy.data.user_map().values()):
         raise ValueError("Edited mesh carries an additional data-block reference")
     bpy.data.libraries.write(str(staged), {mesh}, compress=False)
-    return root, cuts, records, indices
+    return root, cuts, records, indices, layouts
 
 
 def _compare(uid, original, edited):
@@ -595,11 +656,12 @@ def install(source, edit, uid, output):
     digest = _digest(source)
     with TemporaryDirectory() as tmp:
         staged = Path(tmp) / "geometry.blend"
-        root, cuts, edited, indices = _edited(edit, uid, digest, staged)
+        root, cuts, edited, indices, layouts = _edited(edit, uid, digest, staged)
         parts = _open(source, layout=True)
         branch, anchors = _branch(parts, root, cuts)
         _check(parts, branch | anchors)
         _compare(uid, _records(parts, branch, anchors), edited)
+        _check_layouts(_layouts(parts, branch), layouts, {uid})
         obj = parts[uid]
         old, name = obj.data, obj.data.name
         with bpy.data.libraries.load(str(staged), link=False) as (available, requested):
@@ -626,6 +688,8 @@ def install(source, edit, uid, output):
         new.update()
         if _geometry(new) != edited[uid][2][1]:
             raise ValueError(f"Geometry changed in transit: {uid}")
+        if _layout(new) != layouts.get(uid, ()):
+            raise ValueError(f"UV layout changed in transit: {uid}")
         obj.data = new
         if old.users:
             new.name = f"{uid}.edit"
@@ -636,6 +700,13 @@ def install(source, edit, uid, output):
         bpy.context.view_layer.update()
         ready = Path(tmp) / "working-copy.blend"
         _save(ready)
+        if layouts:
+            del parts
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            restored = _open(ready)
+            _compare(None, edited, _records(restored, branch, anchors))
+            if _layouts(restored, branch) != layouts:
+                raise ValueError(f"UV layout changed on reopening: {uid}")
         _publish(ready, output)
     print(f"PCF_INSTALL {uid} -> {output} (local geometry and face assignments, source materials)")
 
