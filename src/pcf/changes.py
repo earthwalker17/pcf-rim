@@ -174,6 +174,7 @@ def _shape(doc, mesh, arrays):
         "positions": tuple(arrays[a["POSITION"]] for a in attrs),
         "normals": tuple(arrays.get(a.get("NORMAL")) for a in attrs),
         "indices": tuple(arrays.get(p.get("indices")) for p in primitives),
+        "texcoords": tuple(arrays.get(a.get("TEXCOORD_0")) for a in attrs),
         "materials": tuple(doc["materials"][p["material"]] for p in primitives),
         "triangles": sum(
             arrays[p.get("indices", p["attributes"]["POSITION"])][2] // 3 for p in primitives
@@ -261,7 +262,7 @@ def compare(installed, revised, *, root=None, expect=None, kit=None, roots=None)
         for key, a in before.items():
             b = after[key]
             require(a["materials"] == b["materials"], f"{key!r} changed primitive materials")
-            fields = [f for f in ("positions", "normals", "indices") if a[f] != b[f]]
+            fields = [f for f in ("positions", "normals", "indices", "texcoords") if a[f] != b[f]]
             if fields:
                 changed[key] = {
                     "arrays": fields,

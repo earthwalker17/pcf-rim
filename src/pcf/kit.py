@@ -19,9 +19,11 @@ from .glb import read_glb, read_manifest
 from .kit_io import (
     aligned,
     binary_start,
+    check_array,
     digest,
     fingerprint,
     outputs,
+    packed_format,
     require,
     style,
     validate_roots,
@@ -66,8 +68,8 @@ def _profile(doc, manifest):
             require(
                 prim.get("mode", 4) == 4
                 and not prim.get("extensions")
-                and not attrs.keys() - {"POSITION", "NORMAL"},
-                "expected uncompressed triangles with positions and optional normals",
+                and not attrs.keys() - {"POSITION", "NORMAL", "TEXCOORD_0"},
+                "expected uncompressed triangles with positions and optional normals and UV0",
             )
             count = doc["accessors"][attrs["POSITION"]]["count"]
             if "NORMAL" in attrs:
@@ -78,7 +80,7 @@ def _profile(doc, manifest):
             require(count % 3 == 0, "triangle count must be integral")
     for acc in doc["accessors"]:
         view = doc["bufferViews"][acc["bufferView"]]
-        width = 12 if acc["type"] == "VEC3" else {5121: 1, 5123: 2, 5125: 4}[acc["componentType"]]
+        width = packed_format(acc).size
         require(
             acc.get("byteOffset", 0) == 0
             and view.get("byteStride", width) == width
@@ -87,6 +89,18 @@ def _profile(doc, manifest):
         )
     view_order(doc)
     return {k: stats[k] for k in COUNTS}
+
+
+def _check_texcoords(path, start, doc):
+    """Check UV values in the installed source and in each selected kit member."""
+    coords = [(i, acc) for i, acc in enumerate(doc["accessors"]) if acc["type"] == "VEC2"]
+    if not coords:
+        return
+    with path.open("rb") as stream:
+        for index, acc in coords:
+            view = doc["bufferViews"][acc["bufferView"]]
+            stream.seek(start + view.get("byteOffset", 0))
+            check_array(stream, acc, index)
 
 
 def _partition(manifest, roots):
@@ -298,6 +312,7 @@ def split(glb, sidecar, outdir, roots):
     used = _indices(doc, nodes.values(), parts.values())
     require(all(len(used[k]) == len(doc[k]) for k in TABLES), "unused GLB data outside modules")
     start = binary_start(path)
+    _check_texcoords(path, start, doc)
     index = {
         "format": "pcf.static-kit",
         "schema_version": 1,
@@ -373,6 +388,7 @@ def _collect(folder, record, source, tables, sources):
     doc, manifest = read_glb(path), read_manifest(side)
     start = binary_start(path)
     stats = _profile(doc, manifest)
+    _check_texcoords(path, start, doc)
     require(all(record[k] == stats[k] for k in COUNTS), f"wrong counts for {root}")
     rows = manifest["parts"]
     require(

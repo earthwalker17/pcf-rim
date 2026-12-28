@@ -14,14 +14,20 @@ from .audit import (
     _multiply,
     _transform_bounds,
     _union,
-    _vector,
     audit,
 )
 from .glb import AuditError, read_glb, read_manifest
 from .kit import TABLES, TRS, _indices, _profile, _remap
-from .kit_io import aligned, binary_start, digest, outputs, require, write_glb, write_json
-
-_FORMAT = {5121: "<B", 5123: "<H", 5125: "<I", 5126: "<3f"}
+from .kit_io import (
+    aligned,
+    binary_start,
+    check_array,
+    digest,
+    outputs,
+    require,
+    write_glb,
+    write_json,
+)
 
 
 def _payload(path, start, doc, keep, *, arrays_out=None):
@@ -40,47 +46,10 @@ def _payload(path, start, doc, keep, *, arrays_out=None):
         for i, view in enumerate(doc["bufferViews"]):
             index = arrays[i]
             acc = doc["accessors"][index]
-            fmt = struct.Struct(_FORMAT[acc["componentType"]])
-            scalar = index in limits
-            lo, hi = [math.inf] * 3, [-math.inf] * 3
             stream.seek(start + view.get("byteOffset", 0))
             per_array = hashlib.sha256() if arrays_out is not None else None
-            remaining = acc["count"]
-            while remaining:
-                n = min(8192, remaining)
-                block = stream.read(n * fmt.size)
-                require(len(block) == n * fmt.size, "truncated geometry")
-                if i in keep:
-                    expected.update(block)
-                if per_array is not None:
-                    per_array.update(block)
-                values = fmt.iter_unpack(block)
-                if scalar:
-                    indices = [v for (v,) in values]
-                    lo[0] = min(lo[0], min(indices))
-                    hi[0] = max(hi[0], max(indices))
-                else:
-                    for point in values:
-                        if not math.isfinite(point[0] + point[1] + point[2]):
-                            raise AuditError(f"nonfinite coordinates in accessor {index}")
-                        for j, v in enumerate(point):
-                            if v < lo[j]:
-                                lo[j] = v
-                            if v > hi[j]:
-                                hi[j] = v
-                remaining -= n
-            if scalar:
-                limit = min(limits[index], 2 ** (8 * fmt.size) - 1)
-                require(hi[0] < limit, f"invalid triangle index in accessor {index}")
-            for label, actual in (("min", lo), ("max", hi)):
-                if label in acc:
-                    declared = _vector(acc[label], 1 if scalar else 3, f"accessor {index}.{label}")
-                    if not scalar:
-                        declared = fmt.unpack(fmt.pack(*declared))
-                    require(
-                        tuple(actual[: len(declared)]) == declared,
-                        f"accessor {index} {label} disagrees with binary data",
-                    )
+            hashes = (expected if i in keep else None, per_array)
+            check_array(stream, acc, index, limit=limits.get(index), hashes=hashes)
             if per_array is not None:
                 arrays_out[index] = (
                     acc["type"],

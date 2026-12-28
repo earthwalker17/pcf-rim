@@ -242,7 +242,7 @@ def _nodes(doc):
     return by_id, parents
 
 
-def _accessor(doc, index, path, *, position=True):
+def _accessor(doc, index, path, *, position=True, components=3):
     """Check byte ranges from metadata only, including interleaved positions."""
     accessors = _array(doc.get("accessors"), "accessors")
     acc = _object(_ref(accessors, index, path), path)
@@ -250,9 +250,9 @@ def _accessor(doc, index, path, *, position=True):
         raise AuditError(f"{path} must be dense and unnormalized")
     component = _integer(acc.get("componentType"), path + ".componentType")
     if position:
-        if acc.get("type") != "VEC3" or component != 5126:
-            raise AuditError(f"{path} must be FLOAT VEC3")
-        width = 12
+        if acc.get("type") != f"VEC{components}" or component != 5126:
+            raise AuditError(f"{path} must be FLOAT VEC{components}")
+        width = 4 * components
     else:
         if acc.get("type") != "SCALAR" or component not in (5121, 5123, 5125):
             raise AuditError(f"{path} must be an unsigned SCALAR")
@@ -289,6 +289,10 @@ def _mesh_info(doc, index, key):
             raise AuditError(f"{path} morph targets are outside the static profile")
         attrs = _object(prim.get("attributes"), path + ".attributes")
         pos = _accessor(doc, attrs.get("POSITION"), path + ".POSITION")
+        if "TEXCOORD_0" in attrs:
+            uv = _accessor(doc, attrs["TEXCOORD_0"], path + ".TEXCOORD_0", components=2)
+            if uv["count"] != pos["count"]:
+                raise AuditError(f"{path} TEXCOORD_0 count differs from POSITION")
         if "indices" in prim:
             _accessor(doc, prim["indices"], path + ".indices", position=False)
         box = _union(box, _bounds([pos.get("min"), pos.get("max")], path + ".POSITION"))

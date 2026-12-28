@@ -3,21 +3,85 @@
 
 import hashlib
 import json
+import math
 import re
 import struct
 from contextlib import ExitStack, contextmanager, suppress
 
+from .audit import _vector
 from .glb import AuditError
 
 _CHUNK = struct.Struct("<I4s")
 _BLOCK = 128 * 1024
 _SAFE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,59}")
 _DEVICE = re.compile(r"CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]", re.I)
+_PACKED = {
+    ("SCALAR", 5121): struct.Struct("<B"),
+    ("SCALAR", 5123): struct.Struct("<H"),
+    ("SCALAR", 5125): struct.Struct("<I"),
+    ("VEC2", 5126): struct.Struct("<2f"),
+    ("VEC3", 5126): struct.Struct("<3f"),
+}
 
 
 def require(ok, message):
     if not ok:
         raise AuditError(message)
+
+
+def packed_format(acc):
+    fmt = _PACKED.get((acc["type"], acc["componentType"]))
+    require(fmt is not None, "unsupported packed accessor")
+    return fmt
+
+
+def check_array(stream, acc, index, *, limit=None, hashes=()):
+    """Read one packed accessor in blocks, optionally updating caller-owned hashes."""
+    fmt = packed_format(acc)
+    scalar = acc["type"] == "SCALAR"
+    bounds = "min" in acc or "max" in acc
+    dimensions = 1 if scalar else fmt.size // 4
+    lo, hi = [math.inf] * dimensions, [-math.inf] * dimensions
+    remaining = acc["count"]
+    while remaining:
+        n = min(8192, remaining)
+        block = stream.read(n * fmt.size)
+        require(len(block) == n * fmt.size, "truncated geometry")
+        for sha in hashes:
+            if sha is not None:
+                sha.update(block)
+        values = fmt.iter_unpack(block)
+        if scalar:
+            indices = [v for (v,) in values]
+            lo[0] = min(lo[0], min(indices))
+            hi[0] = max(hi[0], max(indices))
+        else:
+            for point in values:
+                if not math.isfinite(sum(point)):
+                    raise AuditError(f"nonfinite coordinates in accessor {index}")
+                if not bounds:
+                    continue
+                for j, v in enumerate(point):
+                    if v < lo[j]:
+                        lo[j] = v
+                    if v > hi[j]:
+                        hi[j] = v
+        remaining -= n
+    if scalar:
+        require(limit is not None, f"missing index limit for accessor {index}")
+        limit = min(limit, 2 ** (8 * fmt.size) - 1)
+        require(hi[0] < limit, f"invalid triangle index in accessor {index}")
+    for label, actual in (("min", lo), ("max", hi)):
+        if label in acc:
+            declared = _vector(acc[label], dimensions, f"accessor {index}.{label}")
+            if not scalar:
+                try:
+                    declared = fmt.unpack(fmt.pack(*declared))
+                except OverflowError as exc:
+                    raise AuditError(f"accessor {index} {label} outside float32 range") from exc
+            require(
+                tuple(actual) == declared, f"accessor {index} {label} disagrees with binary data"
+            )
 
 
 def validate_roots(roots):

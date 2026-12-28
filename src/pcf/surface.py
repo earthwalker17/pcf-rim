@@ -351,7 +351,7 @@ def apply_tiles(source: Path, destination: Path, tiles: Iterable[Tile]) -> dict:
     """Project repeating material tiles into a new, self-contained GLB.
 
     Supply a static untextured PCF GLB with its same-stem JSON file. Every
-    primitive must have indexed triangles, positions and normals. The output
+    primitive must have indexed triangles, positions, normals and no UVs. The output
     keeps the same installation manifest, mesh references and corner order.
     Only a material named in a tile gets extra attributes. Pass a generator to
     keep just one family of images resident while writing the binary spool.
@@ -364,6 +364,10 @@ def apply_tiles(source: Path, destination: Path, tiles: Iterable[Tile]) -> dict:
     original_hash = digest(before)
     manifest, doc = read_manifest(before), read_glb(path)
     counts = _profile(doc, manifest)
+    require(
+        not any("TEXCOORD_0" in p["attributes"] for m in doc["meshes"] for p in m["primitives"]),
+        "source already has TEXCOORD_0. Use a copy without UVs for repeating tiles",
+    )
     used = _indices(doc, range(len(doc["nodes"])), range(len(manifest["parts"])))
     require(all(len(used[t]) == len(doc[t]) for t in TABLES), "unused data in source GLB")
     require(bool(doc["meshes"]), "no meshes to receive UVs")
