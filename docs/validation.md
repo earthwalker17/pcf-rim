@@ -144,7 +144,9 @@ an expectation. The command writes JSON to standard output for a valid pair.
 
 The [comparison reader](../src/pcf/changes.py) uses the untextured
 [kit profile](kit.md). It checks the installed frames and branch membership,
-then compares the typed position, normal and index bytes in primitive order.
+then compares the typed position, normal, index and optional UV0 bytes
+in primitive order. The `texcoords` field records missing or changed
+[paint coordinates](painting.md).
 It streams each array in blocks and uses a digest for comparison. Reordering
 tables or making a mesh single-user with identical contents is harmless.
 Changing a shared mesh affects every ID that uses it. Reordering vertices,

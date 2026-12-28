@@ -38,8 +38,9 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Inspect surfaces and save a single part or a complete branch | [Offline 3D inspector](docs/inspection.md) |
 | Identify a visible part at a pixel in a still | [Static view picker](docs/picking.md) |
 | Validate the hierarchy and installation transforms | [Exchange profile](docs/validation.md) |
-| Check ground contacts and approximate balance | [Support polygon](docs/support.md) |
+| Check ground contacts and approximate balance | [Support polygon](docs/support.md) and [measured footprint](docs/support.md#measure-the-projected-triangles) |
 | Add UVs and embedded material maps to a display copy | [Portable finishes](docs/surfaces.md) |
+| Draw on a specific part and apply a PNG to one installation | [Paint templates](docs/painting.md) |
 | Save a custom set in the open file’s coordinates | [Combine parts](docs/inspection.md#combine-parts-from-different-branches) |
 | Draw a cross section and measure its lines without a GPU | [Section tool](docs/inspection.md#look-inside-a-part) |
 | Control memory during offline still production | [Rendering](docs/rendering.md) |

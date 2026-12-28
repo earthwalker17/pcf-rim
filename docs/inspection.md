@@ -107,7 +107,7 @@ A set stays in the open file’s coordinates. A kit member can use a different o
 
 ## Input profile
 
-Use static PCF exports with individually identified mesh nodes. The extraction tool handles the position, normal and index data of untextured triangles, including multiple primitives and shared meshes. It accepts the project’s standard PBR factors and emissive strength. **Save part** exports one mesh. **Save branch** includes its selected root and all descendants in that file. To split a virtual instance, use the [Blender tools](sidebar.md) first. Treat the assembly and its manifest as a pair. The viewer cannot recover installation metadata lost before export.
+Use static PCF exports with individually identified mesh nodes. The extraction tool handles the position, normal, index and optional UV0 data of untextured triangles, including multiple primitives and shared meshes. Exported meshes retain the UV0 values. The [paint workbench](painting.md) can show their outlines and export a template. It accepts the project’s standard PBR factors and emissive strength. **Save part** exports one mesh. **Save branch** includes its selected root and all descendants in that file. To split a virtual instance, use the [Blender tools](sidebar.md) first. Treat the assembly and its manifest as a pair. The viewer cannot recover installation metadata lost before export.
 
 The viewer is scoped to PCF files. It does not retrieve external buffers or textures. Skinning, animation, texture maps, arbitrary glTF extensions and compressed geometry are outside the inspection profile. Load one module at a time on a shared-memory device. Keep large work in a saved copy and close the viewing tab when you are done.
 

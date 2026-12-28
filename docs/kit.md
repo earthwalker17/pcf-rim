@@ -151,8 +151,9 @@ at their installed positions, use [partial assemblies](subsets.md).
   and missing or altered selected files are rejected. A new scene root
   must have a world transform that can be expressed without shear.
 - Use static triangles with dense float positions, optional float normals,
+  an optional pair of float texture coordinates per vertex in `TEXCOORD_0`,
   optional unsigned indices, one packed array per view and zero alignment
-  padding. Standard untextured materials and
+  padding. The [paint workflow](painting.md) prepares a compatible UV layer. Standard untextured materials and
   `KHR_materials_emissive_strength` are supported. Export without compression,
   interleaving, images, skins, morph targets, animations or merged batches.
 - Use portable ASCII root IDs up to 60 characters, starting with a letter or

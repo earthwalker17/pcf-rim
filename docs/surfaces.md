@@ -106,6 +106,6 @@ new_normals = normals[rows]
 For very thin faces, the algorithm first tries translating a triangle by
 whole repeats to improve float32 precision. In extreme cases it can also
 reset its phase or rotate its projection. Exact zero-area triangles remain
-degenerate. UV islands overlap by design. Use a separate unwrap for unique
-labels, baking light maps or painting every surface independently. Inspect
+degenerate. UV islands overlap by design. Use the [paint workbench](painting.md) to unwrap
+a fresh standard copy for unique labels or separate per-mesh artwork. Inspect
 the result under grazing light for discontinuities on curved surfaces.
