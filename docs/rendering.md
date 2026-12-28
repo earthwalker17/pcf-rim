@@ -4,14 +4,30 @@ Render one scene at a time. Hide unneeded equipment before rendering. Use linked
 
 ## Profile a job
 
-The optional launcher profile uses [psutil](https://pypi.org/project/psutil/). Run from a separate tools environment.
+The optional launcher profile uses [psutil](https://pypi.org/project/psutil/).
+Logging alone works with the Python standard library. Run from the repository
+root in a separate tools environment. Put launcher options before the script
+path. Arguments after the path go to the Blender script.
 
 ```sh
 python -m pip install psutil
 python tools/run_blender.py --threads 4 --profile build/profile.json --log build/build.log blender/assembly_cli.py --sample build/profile-cover
 ```
 
+Choose fresh filenames for `--log` and `--profile` on every run. The launcher
+checks both paths, creates missing parent directories and reserves the files
+before starting Blender. It rejects existing files, dangling links and paths
+that would use one output file as a directory for the other. Keep these paths
+separate from the script's own inputs and outputs. To repeat the example, also
+choose a fresh sample directory.
+
 The profile includes startup and shutdown. The launcher samples available memory every quarter second. Windows also provides a peak working set counter. It runs Blender below normal priority on Windows and leaves other processes alone.
+
+With `--log`, Blender's output and errors go to the same file. The launcher
+prints a JSON summary and returns the worker's exit code. On a nonzero exit
+it also prints the last 2,000 characters of the log to standard error. The
+full log stays on disk. If the launch itself fails or the run is interrupted,
+the reserved files may be empty or incomplete.
 
 ## Keep the denoiser out of the modelling process
 
