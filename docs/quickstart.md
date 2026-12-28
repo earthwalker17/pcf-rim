@@ -4,7 +4,7 @@ Use Blender 4.5 LTS and Python 3.10 or newer. Open a terminal in the checkout. K
 
 ## Build an assembly
 
-Run both commands from the repository root. Use a fresh directory for each trial. A repeat in the same output directory replaces the example files.
+Run both commands from the repository root. Use a fresh directory for each trial. The sample command stops before writing if any of the example files already exist. To continue with a previous run, skip the first command.
 
 ```sh
 python tools/run_blender.py blender/assembly_cli.py --sample build/cover

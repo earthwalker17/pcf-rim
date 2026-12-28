@@ -14,7 +14,7 @@ The character study and service bay use this same workflow. Their shape data, re
 
 ## Try it in two commands
 
-From a checkout with **Python 3.10+** and **Blender 4.5 LTS** available, run the following commands. Set `BLENDER` to the executable path if the launcher cannot find it. Use a fresh example folder and save personal edits elsewhere. Running the example again replaces files with the same names.
+From a checkout with **Python 3.10+** and **Blender 4.5 LTS** available, run the following commands. Set `BLENDER` to the executable path if the launcher cannot find it. Use a fresh example folder and save personal edits elsewhere. The sample command checks all output names before writing so that an existing cover stays usable for reinstallation.
 
 ```sh
 python tools/run_blender.py blender/assembly_cli.py --sample build/cover
@@ -51,7 +51,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 - `tools/` contains the headless launcher, catalogue generator, static view picker, validator wrapper and optional image development step.
 - `schemas/` defines the exchange manifest.
 - `blender/` contains the Blender-side assembly and export tools.
-- `examples/` contains the redistributable mechanical example.
+- `examples/` contains the source scripts for the inspection cover.
 - `docs/` tracks reference evidence, design decisions and verified milestones.
 - `tests/` contains automated checks.
 
@@ -59,4 +59,4 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 
 Use the [test commands](CONTRIBUTING.md#check-a-change) before changing the exchange format. [Project status](docs/status.md) lists the checked use cases and measurement limits.
 
-The standalone Python, Node.js and browser tools use MIT. Blender integrations use GPL-3.0-or-later. The listed artwork uses CC BY-NC 4.0. See the [rights notice](NOTICE.md) for coverage and exclusions.
+The standalone Python, Node.js and browser tools use MIT. Blender integrations use GPL-3.0-or-later. The [artwork manifest](assets/manifest.json) lists three images under CC BY-NC 4.0. Those entries exclude generated `.blend` and `.glb` files. See the [rights notice](NOTICE.md) for coverage and exclusions.

@@ -12,7 +12,8 @@ public toolkit and the Python 3.10+ standard library.
 
 Start in the checkout directory with the [sample export](quickstart.md) in
 `build/cover`. If you need the sample, this first command creates it with
-Blender. The kit commands run with Blender closed.
+Blender. Skip that command if the sample is already present. The kit
+commands run with Blender closed.
 
 ```sh
 python tools/run_blender.py blender/assembly_cli.py --sample build/cover

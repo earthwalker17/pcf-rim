@@ -151,6 +151,19 @@ def _partition_checks(folder, full, before, digest):
 
 
 def check(folder):
+    from assembly_cli import sample
+
+    # A previously edited assembly or even a late manifest must survive
+    # another --sample invocation without any partial regeneration.
+    for filename in ("access-cover.blend", "reassembled.json", "lid.glb"):
+        base = folder / ("previous-" + filename)
+        base.mkdir()
+        kept = base / filename
+        kept.write_bytes(b"previous working copy")
+        _reject(base / "detached.blend", lambda: sample(base), "fresh sample directory")
+        assert list(base.iterdir()) == [kept]
+        assert kept.read_bytes() == b"previous working copy"
+
     full = folder / "full.blend"
     stale = folder / "other.blend"
     dependent = folder / "dependent.blend"

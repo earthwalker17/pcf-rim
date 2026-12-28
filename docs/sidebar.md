@@ -10,7 +10,7 @@ session. The controls act on the open scene when you use them.
 ## Try the access cover
 
 1. From the repository root, generate the [example](../examples/access_cover.py)
-   in a fresh folder. The launcher starts a separate background process.
+   in a fresh folder. Skip this step when the example already exists.
 
    ```sh
    python tools/run_blender.py --threads 1 blender/assembly_cli.py --sample build/cover

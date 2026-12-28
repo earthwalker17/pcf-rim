@@ -29,6 +29,18 @@ def sample(folder):
     from access_cover import build
 
     dest = Path(folder).absolute()
+    # Extracted components refer to the original file digest. A fresh Blender
+    # save can invalidate that link even when every vertex stays in place.
+    names = ["access-cover.blend", "detached.blend", "reassembled.blend"]
+    names.extend(
+        stem + suffix
+        for stem in ("installed", "screw", "lid", "reassembled")
+        for suffix in (".glb", ".json")
+    )
+    for name in names:
+        output = dest / name
+        if output.exists() or output.is_symlink():
+            raise ValueError(f"Choose a fresh sample directory. Found {output}")
     clean_scene()
     items = build()
     save(dest / "access-cover.blend")
