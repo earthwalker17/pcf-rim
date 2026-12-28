@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Identify geometry changes in a returned PCF assembly or complete branch.
+"""Identify geometry changes in a returned PCF assembly, branch or set of kit modules.
 
 Use standard GLBs with sibling JSON manifests. Read each packed array in
 blocks, retaining its type and digest. Source and revision may use different
@@ -25,9 +25,10 @@ from .audit import (
     _nodes,
     _vector,
 )
+from .compose import _selection
 from .glb import AuditError, read_glb, read_manifest
-from .kit import TABLES, _indices, _profile
-from .kit_io import binary_start, require
+from .kit import TABLES, _indices, _partition, _profile
+from .kit_io import binary_start, digest, require
 from .subset import _payload
 
 # Custom properties keep Blender axes, even in a Y-up GLB. Mount matrices
@@ -116,7 +117,23 @@ def _scope(rows, order, root):
     return keep
 
 
-def _mounts(rows, order, source, expected):
+def _module_roots(installed, kit, roots):
+    """Bind a selection to the exact installed pair without opening any module."""
+    path = Path(kit)
+    require(path.is_file() and not path.is_symlink(), "missing or linked kit index")
+    index = read_manifest(path)
+    selected = _selection(index, roots)
+    source = index["source"]
+    binary = Path(installed)
+    require(digest(binary) == source["glb_sha256"], "kit does not match installed GLB")
+    require(
+        digest(binary.with_suffix(".json")) == source["manifest_sha256"],
+        "kit does not match installed manifest",
+    )
+    return [r["root"] for r in index["modules"]], [r["root"] for r in selected]
+
+
+def _mounts(rows, order, source, expected, *, modules=False):
     for label, diff in (
         ("missing", expected - rows.keys()),
         ("unexpected", rows.keys() - expected),
@@ -132,13 +149,15 @@ def _mounts(rows, order, source, expected):
         row.setdefault("installed_parent", row["parent"])
         row.setdefault("installed_world", row["world"])
     worlds = {key: row["world"] for key, row in rows.items()}
-    _check_installation(rows, order, worlds, source)
+    _check_installation(rows, order, worlds, source, modules=modules)
     # Use the same root convention as _check_installation. Manifest contacts
     # are in the current scene's world space, including those on descendants.
     placements = {}
     for key in order:
         row = rows[key]
-        if row["parent"] is not None:
+        if modules:
+            placements[key] = _IDENTITY
+        elif row["parent"] is not None:
             placements[key] = placements[row["parent"]]
         elif all(abs(a - b) <= _ABS_TOL for a, b in zip(row["world"], _IDENTITY)):
             placements[key] = row["installed_world"]
@@ -162,7 +181,7 @@ def _shape(doc, mesh, arrays):
     }
 
 
-def _read(filename, root=None, baseline=None):
+def _read(filename, root=None, baseline=None, *, modules=None):
     path = Path(filename)
     require(path.suffix.lower() == ".glb", "expected a .glb path with a sibling .json")
     doc = read_glb(path)
@@ -173,11 +192,23 @@ def _read(filename, root=None, baseline=None):
     require(all(len(used[t]) == len(doc[t]) for t in TABLES), "unused data in GLB")
     nodes, _ = _nodes(doc)
     if baseline is None:
-        scope = _scope(rows, order, root)
+        if modules is None:
+            scope = _scope(rows, order, root)
+        else:
+            # Reconstruct the entire partition first. A separately cached child
+            # does not belong to its enclosing module, even if it is absent.
+            available, chosen = modules
+            _, groups = _partition(manifest, available)
+            scope = {key for name in chosen for key in groups[name]}
         originals = rows
     else:
         source, scope, _, prior = baseline
-        originals = _mounts(rows, order, source, scope)
+        if modules is not None and len(scope) < len(source["parts"]):
+            require(
+                manifest.get("pcf_placement") == "installed_modules",
+                "partial combination requires pcf_placement='installed_modules'",
+            )
+        originals = _mounts(rows, order, source, scope, modules=modules is not None)
     arrays = {}
     _payload(path, binary_start(path), doc, set(), arrays_out=arrays)
     meshes, shapes, links = {}, {}, {}
@@ -204,17 +235,22 @@ def _read(filename, root=None, baseline=None):
     return manifest, scope, shapes, links
 
 
-def compare(installed, revised, *, root=None, expect=None):
+def compare(installed, revised, *, root=None, expect=None, kit=None, roots=None):
     """Report changed mesh IDs. Optionally check the exact expected set.
 
     Supply the full installed source first. The revised file must include the
     whole model or exactly the named subtree, at its mount or local origin.
+    Alternatively, supply a kit index and its chosen roots for a combination
+    at installed coordinates. Only the index and the two GLB pairs are used.
     Invalid pairs, changed placement, attribution or finishes raise AuditError.
     An unexpected change set is a well-formed report with matches=False.
     """
     try:
-        baseline = _read(installed, root=root)
-        updated, members, after, _ = _read(revised, baseline=baseline)
+        require((kit is None) == (roots is None), "supply --kit and --roots together")
+        require(root is None or kit is None, "--root cannot be combined with --kit and --roots")
+        modules = None if kit is None else _module_roots(installed, kit, roots)
+        baseline = _read(installed, root=root, modules=modules)
+        updated, members, after, _ = _read(revised, baseline=baseline, modules=modules)
         original, _, before, _ = baseline
         old = {row["id"]: row for row in original["parts"]}
         for row in updated["parts"]:
@@ -239,6 +275,9 @@ def compare(installed, revised, *, root=None, expect=None):
             "unchanged": len(before) - len(changed),
             "changed": changed,
         }
+        if modules is not None:
+            _, chosen = modules
+            result.update(modules=len(chosen), roots=chosen)
         if expect is not None:
             expected = [expect] if isinstance(expect, str) else list(expect)
             require(len(set(expected)) == len(expected), "duplicate expected part ID")
@@ -250,15 +289,26 @@ def compare(installed, revised, *, root=None, expect=None):
                 unexpected=sorted(changed.keys() - set(expected)),
             )
         return result
-    except (TypeError, AttributeError, IndexError, KeyError, OverflowError, struct.error) as exc:
+    except (
+        TypeError,
+        AttributeError,
+        LookupError,
+        OverflowError,
+        RecursionError,
+        struct.error,
+    ) as exc:
         raise AuditError(f"invalid packed PCF pair: {exc}") from exc
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("installed", help="original installed .glb")
-    parser.add_argument("revised", help="new assembly or branch .glb")
+    parser.add_argument("revised", help="new assembly, branch or module combination .glb")
     parser.add_argument("--root", help="require exactly this root and its descendants")
+    parser.add_argument("--kit", help="kit.json from the installed pair, used with --roots")
+    parser.add_argument(
+        "--roots", action="extend", nargs="+", metavar="ID", help="installed kit modules to check"
+    )
     action = parser.add_mutually_exclusive_group()
     action.add_argument(
         "--expect", action="append", metavar="ID", help="one expected edit, repeatable"
@@ -271,6 +321,8 @@ def main(argv=None):
             args.revised,
             root=args.root,
             expect=[] if args.unchanged else args.expect,
+            kit=args.kit,
+            roots=args.roots,
         )
     except (ValueError, OSError) as exc:
         print(f"Comparison failed: {exc}", file=sys.stderr)

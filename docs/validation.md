@@ -115,7 +115,22 @@ both times. Its position and normal data change.
 Start with the full installed assembly. Use `--root` only if the second file
 contains that exact branch, including all descendants. It may be at the
 origin or its installation position. A kit member split at a downstream mount
-will fail this test. Compare the rejoined assembly in that case.
+will fail this test if a descendant belongs to a separate module.
+
+For a [selection from a kit](kit.md#assemble-selected-modules), pass the
+original index and the same exact root IDs used for assembly. The filenames of
+the combined GLB and JSON may change. Keep their stems identical.
+
+```sh
+python -m pcf.changes build/cover/installed.glb build/base-and-screw.glb --kit build/cover-kit/kit.json --roots port lid.screw.03 --unchanged
+```
+
+The full installed GLB and JSON must match the source hashes in the index.
+The comparison rebuilds the groups from the installed hierarchy and looks
+for exactly the nodes owned by the chosen modules. It uses the installed
+pair, combined pair and index without reading the separate module files.
+Partial combinations must retain the absolute coordinates and the
+`pcf_placement` marker. Use either `--root` or the pair `--kit` and `--roots`.
 
 Repeat `--expect` for every intended edit. Use `--unchanged` for an export
 that should preserve all geometry. Omit both to list changes without setting
