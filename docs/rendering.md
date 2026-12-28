@@ -8,7 +8,7 @@ The optional launcher profile uses [psutil](https://pypi.org/project/psutil/). R
 
 ```sh
 python -m pip install psutil
-python tools/run_blender.py --threads 4 --profile build/profile.json --log build/build.log blender/assembly_cli.py --sample build/cover
+python tools/run_blender.py --threads 4 --profile build/profile.json --log build/build.log blender/assembly_cli.py --sample build/profile-cover
 ```
 
 The profile includes startup and shutdown. The launcher samples available memory every quarter second. Windows also provides a peak working set counter. It runs Blender below normal priority on Windows and leaves other processes alone.
@@ -31,3 +31,45 @@ python tools/develop.py --threads 3 --memory 256 --ev -1.0 build/inspection.exr
 The utility passes floating-point radiance, normals and diffuse colour to [Open Image Denoise](https://www.openimagedenoise.org/documentation.html). Its memory setting is a target for the filter. EXR decoding, arrays and colour transforms require additional memory. The result uses AgX and goes to a same-stem RGB PNG, replacing a previous PNG of that name. Exposure is in stops. Use `--keep-linear` to preserve intermediate arrays. The default layer is `ViewLayer`.
 
 Measure with representative views. Separate shader compilation and scene loading from actual sampling when comparing EEVEE and Cycles. Keep the raw passes until the processed still is accepted.
+
+## Light through dusty air
+
+For a static camera with linear depth, `pcf.shafts.integrate` measures the
+illuminated path through a finite cone of light. It uses NumPy from the
+render dependencies. The same function works with a complete array of rays
+or a few rows at a time. Supply distances along unit camera rays in metres.
+
+```python
+import numpy as np
+from pcf.shafts import integrate
+
+eye = (-2, 0, 3)
+rays = np.array([(1.0, 0.0, 0.0)] * 3)
+depth = np.array([1.0, 2.0, 4.0])
+lit = integrate(
+    eye,
+    rays,
+    depth,
+    origin=(0, 0, 0),
+    axis=(0, 0, 1),
+    radius=0.5,
+    slope=0.0,
+    length=5,
+)
+np.testing.assert_allclose(lit, [0, 4 / 15, 8 / 15])
+```
+
+In this example, the first ray hits a surface before it reaches the lamp
+beam. The second stops at the centre. The third sees the full cross section.
+The edge tapers smoothly to zero, so the effective path is shorter than the
+geometric chord. For a spreading beam, use the tangent of its half-angle as
+`slope`. A callback `density(points)` may return a nonnegative multiplier
+for each world-space sample. Three samples per visible interval integrate
+the uniform-density profile exactly up to floating-point precision. Rapid
+density changes may require a finer model.
+
+In a linear RGB pass, multiply the result by an in-scattering coefficient
+per metre and the incident lamp radiance before mapping to display values.
+Clip the beam length at blockers along the lamp axis. The depth array
+accounts for occlusion from the camera. Supply any additional shadowing
+from the lamp separately.
