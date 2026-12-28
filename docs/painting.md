@@ -93,12 +93,22 @@ or flipping. UV coordinates in this drawing start at the upper left, as
 in glTF. Blender handles the vertical conversion. Hide the guide and export
 a single still RGBA PNG in sRGB with straight alpha. An alpha of zero keeps
 the old colour. An alpha of one replaces it. Intermediate values mix in
-linear light.
+linear light. UVs follow the stored rows of pixels. The browser ignores
+EXIF orientation for the preview. If an image editor displays a rotated
+or mirrored version, apply the transform to the pixels and export a fresh
+PNG without an orientation tag.
 
 For a quick test select an island in the workbench and press **Fill island**.
 Only pixel centres inside that island receive colour. **Erase** clears that
-island on the layer. **Undo** walks back recent island edits. Save the
-transparent PNG before changing parts or closing the page. The preview
+island on the layer. **Undo** walks back recent island edits.
+
+Choose **Save transparent PNG**. Check the file in your downloads before
+pressing **I have the PNG**. Until then, the workbench will ask before
+discarding your edits. If you cancelled the download, you can save again.
+A new edit always resets the confirmation. The workbench keeps edits in
+memory for the current page only.
+
+The preview
 accepts square PNGs up to 4096 pixels per side and 80 MiB. The save command
 excludes the guide, background and highlight. A browser can re-encode
 colours on an imported PNG. Keep your original if you painted it elsewhere.
@@ -131,6 +141,16 @@ duplicated. The source geometry buffer stays byte-for-byte intact. Keep
 the new JSON beside the GLB because per-part material names can change.
 The inspection and kit tools operate on the untextured input before this
 step. A baked or packed result can include artwork with its own licence.
+
+## Return an edited shape
+
+For a [native component](components.md) or [combined edit](merge.md), start
+with the untextured UV0 Blender file and keep its active `PCF Paint` layer.
+A declared geometry edit may include an updated layout. Recheck the guide
+against the new geometry before painting. A change exclusively to UVs does
+not register as a geometry edit. When using `--onto`, a selected part with
+UVs must still have the original layout from the extraction source.
+Apply your overlay to the returned working copy after fitting its geometry.
 
 ## Layout limits
 

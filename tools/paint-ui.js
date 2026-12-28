@@ -2,6 +2,54 @@
 // A local colour proof. All edits stay in memory until a PNG is saved.
 (() => {
   'use strict';
+  // UV coordinates always refer to encoded scanlines. A browser may
+  // otherwise rotate a square decal from EXIF without changing its size.
+  // Omit only those chunks from a temporary Blob, even after the IDATs.
+  async function previewPng(file) {
+    const bad = () => { throw new Error('Invalid overlay PNG'); };
+    if (file.size < 45 || file.size > 80 * 1024 * 1024) bad();
+    const head = new DataView(await file.slice(0,33).arrayBuffer());
+    const size = head.getUint32(16);
+    if (head.getUint32(0) !== 0x89504e47 || head.getUint32(4) !== 0x0d0a1a0a ||
+        head.getUint32(8) !== 13 || head.getUint32(12) !== 0x49484452 ||
+        size < 1 || size > 4096 || head.getUint32(20) !== size) bad();
+    let alpha = [4,6].includes(head.getUint8(25));
+    let idat = false, end = false, start = 0, offset = 0, view;
+    const parts = [];
+    for (let at=33; at+12<=file.size;) {
+      // Read headers in short blocks. Skip compressed data and leave
+      // chunk checksums, filtering and decompression to the PNG decoder.
+      if (!view || at+8 > offset+view.byteLength) {
+        offset = at;
+        view = new DataView(await file.slice(at,at+4096).arrayBuffer());
+      }
+      const kind = view.getUint32(at-offset+4);
+      const next = at + 12 + view.getUint32(at-offset);
+      if (next > file.size || kind === 0x6163544c) bad(); // acTL
+      if (kind === 0x65584966) { // eXIf
+        if (parts.length) bad();
+        parts.push(file.slice(start,at));
+        start = next;
+      }
+      if (kind === 0x74524e53 && !idat) alpha = true; // tRNS
+      if (kind === 0x49444154) idat = true;
+      if (kind === 0x49454e44) {
+        end = next === at + 12;
+        break;
+      }
+      at = next;
+    }
+    if (!alpha || !idat || !end) bad();
+    if (!parts.length) return {source:file, size};
+    parts.push(file.slice(start));
+    return {source:new Blob(parts, {type:'image/png'}), size};
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {previewPng};
+    return;
+  }
+
   const $ = id => document.getElementById(id);
   const cn = document.documentElement.lang.startsWith('zh');
   const t = (english, chinese) => cn ? chinese : english;
@@ -33,7 +81,10 @@
   const stemOf = id => id.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 128);
   const filename = id => stemOf(id) + '.overlay.png';
   const fromHash = () => new URLSearchParams(location.hash.slice(1)).get('part');
-  const checkLeave = () => !dirty || confirm(t('Discard the unsaved paint layer?', '丢弃尚未保存的涂装图层吗？'));
+  const checkLeave = () => !dirty || confirm($('kept').hidden
+    ? t('Discard the unsaved paint layer?', '丢弃尚未保存的涂装图层吗？')
+    : t('Did you receive the PNG? OK discards this layer. Cancel to keep editing.',
+        '已收到 PNG 文件吗？选“确定”会丢弃当前图层，选“取消”可保留并继续编辑。'));
   const layout = $('layout'), object = $('object');
   const texture = document.createElement('canvas');
   const paint = texture.getContext('2d', {willReadFrequently:true});
@@ -487,6 +538,7 @@
 
   function updateLayer(file = '') {
     ++revision;
+    $('kept').hidden = true;
     $('save').disabled = $('reset').disabled = !ink;
     $('erase').disabled = island < 0 || !ink;
     $('undo').disabled = !undo.length;
@@ -567,9 +619,12 @@
     link.href = URL.createObjectURL(blob);
     link.download = name;
     document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 12000);
+    try {
+      link.click();
+    } finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 12000);
+    }
     message(t('Requested download of ', '已请求下载 ') + name);
   }
 
@@ -578,10 +633,18 @@
     const name = filename(active.id), n = revision;
     texture.toBlob(blob => {
       if (blob) {
-        download(blob, name);
-        if (n === revision) {
-          dirty = false;
-          $('layer-state').textContent = t('Check your Downloads for ', '请到下载目录确认 ') + name;
+        // <a download> cannot tell us whether the browser blocked the
+        // request or the user cancelled it. Keep the current edits guarded.
+        try {
+          download(blob, name);
+        } catch {
+          message(t('The download could not start. Try again.', '无法开始下载，请重试。'), true);
+          return;
+        }
+        if (n === revision && dirty) {
+          $('layer-state').textContent =
+            t('Check Downloads before confirming. Look for ', '请检查下载目录，确认收到文件后再点击下方按钮。') + name;
+          $('kept').hidden = false;
         }
       } else message(t('The browser could not save this layer.', '浏览器未能保存该图层。'), true);
     }, 'image/png');
@@ -594,23 +657,8 @@
                     '请选择带透明通道的单张正方形 PNG，尺寸不超过 4096 像素和 80 MiB。');
     let bitmap;
     try {
-      if (file.size > 80 * 1024 * 1024 || file.size < 45) throw new Error(error);
-      const head = new DataView(await file.slice(0, 33).arrayBuffer());
-      const size = head.getUint32(16);
-      if (head.getUint32(0) !== 0x89504e47 || head.getUint32(4) !== 0x0d0a1a0a ||
-          head.getUint32(8) !== 13 || head.getUint32(12) !== 0x49484452 ||
-          size < 1 || size > 4096 || head.getUint32(20) !== size) throw new Error(error);
-      let alpha = [4,6].includes(head.getUint8(25));
-      for (let p=33, i=0; p+8<=file.size && i<512; ++i) {
-        const chunk = new DataView(await file.slice(p,p+8).arrayBuffer());
-        const kind = chunk.getUint32(4);
-        if (kind === 0x6163544c) throw new Error(error);
-        if (kind === 0x74524e53) alpha = true;
-        if (kind === 0x49444154) break;
-        p += chunk.getUint32(0) + 12;
-      }
-      if (!alpha) throw new Error(error);
-      bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const {source,size} = await previewPng(file);
+      bitmap = await createImageBitmap(source);
       if (bitmap.width !== size || bitmap.height !== size) throw new Error(error);
       if (active !== id || revision !== current) return;
       const canvas = document.createElement('canvas');
@@ -629,7 +677,10 @@
       ink = data;
       texture.width = texture.height = size;
       updateLayer(file.name);
-      message(t('PNG loaded for a local preview.', '已载入 PNG 供本地预览。'));
+      message(source === file
+        ? t('PNG loaded for a local preview.', '已载入 PNG 供本地预览。')
+        : t('Preview uses the stored pixels. EXIF rotation is ignored.',
+            '预览按文件中的像素顺序显示，已忽略 EXIF 方向。'));
     } catch {
       message(error, true);
     } finally {
@@ -699,6 +750,14 @@
     ev.target.value = '';
   };
   $('save').onclick = saveLayer;
+  $('kept').onclick = () => {
+    if ($('kept').hidden || !dirty || !ink) return;
+    dirty = false;
+    $('kept').hidden = true;
+    $('layer-state').textContent = t('PNG confirmed · ', '已确认保存 · ') + filename(active.id);
+    $('save').focus({preventScroll:true});
+    message(t('Ready to switch parts.', '现在可以切换零件。'));
+  };
   for (const kind of ['svg','png','flat']) $(kind).onclick = () => saveGuide(kind);
   $('search').oninput = () => filter(true);
   $('search').onkeydown = ev => {

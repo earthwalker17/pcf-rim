@@ -58,6 +58,8 @@ class PaintBook(unittest.TestCase):
             self.assertEqual(len(page.keys), len(set(page.keys)))
             self.assertIn("layout", page.keys)
             self.assertIn("object", page.keys)
+            self.assertIn("kept", page.keys)
+            self.assertIn('id="kept" hidden', content)
             self.assertIn("data/catalog.js", page.paths)
             self.assertTrue(set(book.ASSETS).issubset(page.paths))
             self.assertLess(page.paths.index("paint-pack.js"), page.paths.index("data/catalog.js"))

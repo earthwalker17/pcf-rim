@@ -137,6 +137,8 @@ canvas:focus-visible { outline-offset: -3px; }
 .press > div { padding: 16px; }
 .press h2 { margin-bottom: 15px; }
 .actions { flex-wrap: wrap; margin-top: 9px; }
+#layer-state { overflow-wrap: anywhere; }
+#kept { color: var(--brass); margin-top: 9px; border-color: var(--brass); }
 #save { border-color: #5492a5; background-color: #19465a; }
 #save:enabled:hover { background-color: #2c6073; }
 details { padding-top: 19px; margin-block: 22px; border-top: 1px solid var(--rule); }

@@ -50,18 +50,23 @@ def fixture(path):
     component._save(path)
 
 
-def png(alpha=True):
+def png(alpha=True, orientation=None):
     """Tiny truecolour test image with clear, translucent and opaque pixels."""
 
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
+    metadata = b""
+    if orientation:
+        data = b"II*\x00" + struct.pack("<IHHHII4x", 8, 1, 274, 3, 1, orientation)
+        metadata = chunk(b"eXIf", data)
     pixels = [(255, 0, 0, 0), (0, 255, 0, 128), (0, 0, 255, 255)]
     row = b"\0" + b"".join(bytes(pixel if alpha else pixel[:3]) for pixel in pixels)
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", struct.pack(">IIBBBBB", 3, 2, 8, 6 if alpha else 2, 0, 0, 0))
         + chunk(b"sRGB", b"\0")
+        + metadata
         + chunk(b"IDAT", zlib.compress(row * 2))
         + chunk(b"IEND", b"")
     )
@@ -164,6 +169,14 @@ def check(folder):
     assert parts["clip.a"].data == parts[TARGET].data == parts["clip.c"].data
     assert parts["plate"].data.materials[0] != bpy.data.materials["Paint"]
     assert snapshot(parts) == initial
+
+    # Pixel coordinates, including the left/right alpha pattern, refer to
+    # stored scanlines. A metadata transform must not move paint on the mesh.
+    oriented = folder / "oriented.blend"
+    tagged = png(orientation=6)
+    art.write_bytes(tagged)
+    overlay.apply(source, oriented, uid=TARGET, image=art)
+    check_shaders(component._open(oriented, layout=True), tagged)
 
     refused, log = folder / "refused.blend", folder / "refused.json"
     rejected("new .blend", source, source, moved)

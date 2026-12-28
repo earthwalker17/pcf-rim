@@ -174,6 +174,16 @@ class Decal(unittest.TestCase):
     def apply(self, uid="clip.a", **options):
         return decal.apply(self.source, self.out, uid=uid, image=self.art, **options)
 
+    def test_scanlines_match_uvs_despite_exif_orientation(self):
+        with Image.new("RGBA", (2, 2)) as image:
+            image.putdata(self.pixels)
+            meta = Image.Exif()
+            meta[274] = 6
+            image.save(self.art, exif=meta)
+        with decal._open_image(self.art) as result:
+            for k, pixel in enumerate(self.pixels):
+                self.assertEqual(result.getpixel((k % 2, k // 2)), pixel)
+
     def test_one_linked_mesh_multi_material_linear_alpha_and_readback(self):
         original = {p: digest(p) for p in self.folder.iterdir()}
         result = self.apply(report=self.report)

@@ -205,14 +205,15 @@ def page(
       {action("load", t("Open PNG…", "打开 PNG…"))}
       {action("save", t("Save transparent PNG", "保存透明 PNG"), disabled=True)}
     </div>
-    <p id="layer-state">{square}</p>
+    <p id="layer-state" aria-live="polite">{square}</p>
+    <button type="button" id="kept" hidden>{t("I have the PNG", "我已收到 PNG 文件")}</button>
   </div>
 </section>
 <details id="use">
   <summary>{t("Apply the artwork to one installed part", "将涂装应用到单个已安装零件")}</summary>
   <ol>
     <li>{t("Use the SVG or PNG as a guide. Paint on a new transparent layer in an image editor. Preserve the full square, hide the guides and save your artwork as an sRGB PNG with alpha.", "导出 SVG 或 PNG，在图像编辑器中另建透明图层作画。保留整个正方形画布，隐藏模板，保存带透明通道的 sRGB PNG。")}</li>
-    <li>{t("Open the PNG here to check alignment, or test a colour with Fill island. Save the new layer before changing parts. Only the overlay is saved. The base, highlights and outlines stay in the preview.", "在这里打开 PNG 检查对位，也可以填充 UV 岛试色。换件前先保存覆盖层，文件中不会混入底色、选区和线稿。")}</li>
+    <li>{t("Open the PNG here to check alignment, or test a colour with Fill island. Save the layer and confirm you received the PNG before changing parts. Only the overlay is saved. The base, highlights and outlines stay in the preview.", "在这里打开 PNG 检查对位，也可以填充 UV 岛试色。换件前先保存覆盖层并确认收到 PNG。文件中不会混入底色、选区和线稿。")}</li>
     <li>{t("Place the PNG in a working copy of the PCF toolkit. Run either command below from there. Match the input paths to the UV0 copy and choose fresh output names.", "将 PNG 放入 PCF 工具目录的工作副本中，在该目录运行下面任一命令。原工程要与展开图配套，输出用新的文件名。")}</li>
   </ol>
   {option_module}
