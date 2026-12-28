@@ -43,7 +43,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Draw on a specific part and apply a PNG to one installation | [Paint templates](docs/painting.md) |
 | Save a custom set in the open file’s coordinates | [Combine parts](docs/inspection.md#combine-parts-from-different-branches) |
 | Draw a cross section and measure its lines without a GPU | [Section tool](docs/inspection.md#look-inside-a-part) |
-| Control memory during offline still production | [Rendering](docs/rendering.md) |
+| Control memory during offline still production | [Rendering](docs/rendering.md) and [light occlusion](docs/shafts.md) |
 | Understand the visual evidence and gaps | [Body references](docs/references/body.md) · [Hangar references](docs/references/hangar.md) |
 
 ## Project map

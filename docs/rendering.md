@@ -70,6 +70,6 @@ density changes may require a finer model.
 
 In a linear RGB pass, multiply the result by an in-scattering coefficient
 per metre and the incident lamp radiance before mapping to display values.
-Clip the beam length at blockers along the lamp axis. The depth array
-accounts for occlusion from the camera. Supply any additional shadowing
-from the lamp separately.
+The depth array accounts for occlusion from the camera. If a full blocker
+ends the beam, shorten its length. For a partly screened lamp, use a
+[depth grid from the emitter](shafts.md) to light the open portion.

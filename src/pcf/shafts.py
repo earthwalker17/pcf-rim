@@ -25,6 +25,122 @@ def _dot(a, b):
     return np.einsum("ij,ij->i", a, b)
 
 
+def _real(name, value):
+    data = np.asarray(value)
+    if data.dtype.kind not in "iuf":
+        raise ValueError(f"Expected real numbers for {name}")
+    return data
+
+
+def _frame(axis):
+    axis = _vector("axis", _real("axis", axis))
+    norm = math.hypot(*axis)
+    if abs(norm - 1) >= 1e-5:
+        raise ValueError("Expected a unit axis")
+    axis = axis / norm
+    reference = (0, 1, 0) if abs(axis[2]) > 0.99 else (0, 0, 1)
+    u = np.cross(reference, axis)
+    u /= math.hypot(*u)
+    return u, np.cross(axis, u), axis
+
+
+def beam_frame(axis):
+    """Return the unit directions of increasing depth-map column and row.
+
+    For a unit beam axis, u is the normalised cross product of world Z and
+    the axis. Use world Y instead of Z when abs(axis.z) > 0.99. The second
+    vector is v = axis cross u, so u cross v points along the light.
+    """
+    u, v, _ = _frame(axis)
+    return u, v
+
+
+def _visibility_block(out, points, origin, basis, radius, slope, depths, bias):
+    with np.errstate(over="ignore", invalid="ignore"):
+        delta = np.asarray(points, dtype=np.float64) - origin
+        local = np.einsum("ij,kj->ik", delta, basis)
+        x, y, z = local.T
+        width = radius + slope * np.maximum(z, 0)
+    if not np.isfinite(local).all() or not np.isfinite(width).all():
+        raise ValueError("Expected finite world points and beam coordinates")
+
+    # Allow roundoff at the aperture and rim of a rotated beam. The square
+    # depth grid includes samples outside the disc for filtering near the rim.
+    # A small aperture far from the world origin can lose more precision
+    # when forming a world point than in the dot products themselves.
+    eps = np.finfo(np.float64).eps
+    error = (8 * eps) * np.abs(delta) + eps * np.abs(origin)
+    tolerance = np.einsum("ij,kj->ik", error, np.abs(basis))
+    du, dv, dz = tolerance.T
+    with np.errstate(over="ignore"):
+        inside = np.flatnonzero((z >= -dz) & (np.hypot(x, y) <= width + du + dv + slope * dz))
+    if not inside.size:
+        return
+
+    last = len(depths) - 1
+    span = width[inside]
+
+    def coordinate(distance):
+        # The two endpoints are samples. At +1 use the final interval at weight 1.
+        p = (np.clip(distance[inside], -span, span) / span + 1) * (last // 2)
+        low = np.minimum(p.astype(np.intp), last - 1)
+        return low, p - low
+
+    i, s = coordinate(x)
+    j, t = coordinate(y)
+    axial = z[inside]
+
+    def row(k):
+        # Compare before filtering. Across a depth discontinuity the two
+        # neighbours can transmit different fractions of the same sample.
+        with np.errstate(over="ignore"):
+            left = axial <= np.add(depths[k, i], bias, dtype=np.float64)
+            right = axial <= np.add(depths[k, i + 1], bias, dtype=np.float64)
+        return (1 - s) * left + s * right
+
+    out[inside] = (1 - t) * row(j) + t * row(j + 1)
+
+
+def visibility(points, *, origin, axis, radius, slope, depths, bias=0.0):
+    """Return one light visibility in [0, 1] per world point of shape (N, 3).
+
+    Use the same beam origin, unit axis, radius and slope as integrate().
+    depths is an odd square grid of finite positive axial distances in metres.
+    For coordinates s (column) and t (row) ranging from -1 to +1 inclusive,
+    let q = s*u + t*v using beam_frame(axis). The light ray at axial depth z
+    reaches origin + radius*q + z*(axis + slope*q).
+
+    Four comparisons of z <= depth + bias are bilinearly filtered in grid
+    space. Bias is a nonnegative distance in metres. Samples behind the lamp
+    or outside its circular beam receive zero. integrate() sets the far cap.
+    """
+    basis = np.asarray(_frame(axis))
+    origin = _vector("origin", _real("origin", origin))
+    points = _real("points", points)
+    if points.ndim != 2 or points.shape[1] != 3:
+        raise ValueError("Expected world points of shape (N, 3)")
+    depths = _real("depths", depths)
+    if (
+        depths.ndim != 2
+        or depths.shape[0] != depths.shape[1]
+        or len(depths) < 3
+        or len(depths) % 2 == 0
+        or not (depths.min() > 0 and math.isfinite(depths.max()))
+    ):
+        raise ValueError("Expected an odd square grid of finite positive depths, at least 3 by 3")
+    for name, value in (("radius", radius), ("slope", slope), ("bias", bias)):
+        if _real(name, value).ndim or not math.isfinite(value):
+            raise ValueError(f"Expected a finite scalar for {name}")
+    radius, slope, bias = float(radius), float(slope), float(bias)
+    if radius <= 0 or slope < 0 or bias < 0:
+        raise ValueError("Use a positive radius and nonnegative slope and bias")
+    out = np.zeros(len(points), dtype=np.float64)
+    for start in range(0, len(points), _BLOCK):
+        sl = slice(start, start + _BLOCK)
+        _visibility_block(out[sl], points[sl], origin, basis, radius, slope, depths, bias)
+    return out
+
+
 def _clip(offset, direction, distance, axis, length):
     """Intersect the visible segment with the two flat caps."""
     z = float(offset @ axis)
@@ -123,8 +239,8 @@ def integrate(eye, rays, depth, *, origin, axis, radius, slope, length, density=
     At axial coordinate z, the radius r is radius + z*slope. Within this
     disc, radial distance h receives (radius/r)**2 * (1 - (h/r)**2)**2.
     An optional density(points) takes an N by 3 array of world positions and
-    returns N nonnegative multipliers. Lighting-side shadows must be supplied
-    by the caller, for instance by limiting the clear throw of the lamp.
+    returns N nonnegative multipliers. Multiply by visibility() in the callback
+    to include shadows measured from the light.
     """
     eye = _vector("eye", eye)
     offset = eye - _vector("origin", origin)
