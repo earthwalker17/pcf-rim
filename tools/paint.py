@@ -29,6 +29,7 @@ def page(
     units=None,
     module_folder="",
     model="Paint.blend",
+    powershell_host=False,
 ):
     """Render a static shell with optional links into a larger local catalogue."""
 
@@ -84,6 +85,16 @@ def page(
     )
     sizes = [512, 1024, 2048, 4096]
     square = t("Square textures only. Up to 4096 px.", "仅接受正方形图像，最长边为 4096 像素。")
+    bake_label = t(
+        "GLB + JSON · Bake the visible colours into the chosen part. Install the toolkit with its surface dependencies first.",
+        "GLB + JSON · 将颜色烘焙到所选零件的贴图。请先安装带 surface 依赖的工具包。",
+    )
+    if powershell_host:
+        bake_label = t(
+            "GLB + JSON · Return to the PCF directory in the PowerShell window where $python points to your environment with NumPy and Pillow. Run both lines together.",
+            "GLB + JSON · 回到之前的 PowerShell 窗口，确认 $python 指向装有 NumPy 和 Pillow 的环境。在 PCF 目录中一起运行以下两行。",
+        )
+    host = ' data-host="powershell"' if powershell_host else ""
     return f"""<!doctype html>
 <html lang="{t("en", "zh-CN")}">
 <head>
@@ -219,8 +230,8 @@ def page(
   {option_module}
   <p>{t("Blender · This editable copy embeds the original PNG on one installation.", "Blender · 单独解除选中件的共享，并嵌入原 PNG。")}</p>
   <pre><code id="command"></code></pre>
-  <p>{t("GLB + JSON · Bake the visible colours into the chosen part. Install the toolkit with its surface dependencies first.", "GLB + JSON · 将颜色烘焙到所选零件的贴图。请先安装带 surface 依赖的工具包。")}</p>
-  <pre><code id="bake"></code></pre>
+  <p>{bake_label}</p>
+  <pre><code id="bake"{host}></code></pre>
   <p>{t("This is a local colour preview. It approximates lighting and does not simulate the production shaders. Thin faces may cover less than a pixel. For detailed work use the vector paths or adjust the layout in Blender.", "页面用简化照明预览颜色。摄影棚的节点材质另存，细小的三角面可能不到一个像素。精细编辑可使用矢量路径，或在 Blender 中调整展开。")}</p>
 </details>
 </main>

@@ -5,7 +5,13 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const {deflateSync, crc32} = require("node:zlib");
-const {previewPng} = require("../tools/paint-ui.js");
+const {previewPng,decalPrefix} = require("../tools/paint-ui.js");
+
+test("paint commands use a fixed interpreter prefix",()=>{
+  assert.equal(decalPrefix(), "python -m pcf.decal ");
+  assert.equal(decalPrefix("powershell"), '$env:PYTHONPATH = "src"\n& $python -B -m pcf.decal ');
+  assert.equal(decalPrefix("custom"), decalPrefix());
+});
 
 function chunk(tag, data = Buffer.alloc(0)) {
   const block = Buffer.alloc(data.length + 12);

@@ -45,8 +45,12 @@
     return {source:new Blob(parts, {type:'image/png'}), size};
   }
 
+  function decalPrefix(host) {
+    return host === 'powershell' ?
+      '$env:PYTHONPATH = "src"\n& $python -B -m pcf.decal ' : 'python -m pcf.decal ';
+  }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = {previewPng};
+    module.exports = {previewPng, decalPrefix};
     return;
   }
 
@@ -396,7 +400,7 @@
         file + '" "Painted.blend" --id "' + id + '" --image "' + filename(id) + '"'
       : t('Supply this exact part ID as a separate --id argument.', '请将完整编号作为 --id 参数传给脚本。');
     $('bake').textContent = /^[\w.-]+$/.test(id) && !id.startsWith('-')
-      ? 'python -m pcf.decal "' + glb + '" "Painted.glb" --id "' +
+      ? decalPrefix($('bake').dataset.host) + '"' + glb + '" "Painted.glb" --id "' +
         id + '" --image "' + filename(id) + '"'
       : $('command').textContent;
   }

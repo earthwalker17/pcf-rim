@@ -45,6 +45,15 @@ class PaintBook(unittest.TestCase):
         self.root = self.glb.parent / "UV test"
         save(self.glb, *model())
 
+    def test_host_python_example(self):
+        for lang in (False, True):
+            normal = book.page(zh=lang)
+            host = book.page(zh=lang, powershell_host=True)
+            self.assertIn('<code id="bake"></code>', normal)
+            self.assertIn('<code id="bake" data-host="powershell">', host)
+            self.assertIn("$python", host)
+            self.assertIn("PowerShell", host)
+
     def test_assets_and_labels(self):
         stats = book.build(self.glb, self.root, initial="hinge.z")
         self.assertEqual(stats["entries"], 3)
