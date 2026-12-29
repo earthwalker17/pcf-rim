@@ -93,6 +93,13 @@ def main(argv=None):
         and (log_path.is_relative_to(profile_path) or profile_path.is_relative_to(log_path))
     ):
         parser.error("--log and --profile require separate files, neither inside the other")
+    # Blender runs an isolated Python interpreter. Forward the host's -B
+    # preference before the worker imports its first local module.
+    cache_flags = (
+        ["--python-expr", "import sys; sys.dont_write_bytecode = True"]
+        if sys.dont_write_bytecode
+        else []
+    )
     cmd = [
         executable(),
         "--background",
@@ -102,6 +109,7 @@ def main(argv=None):
         str(args.threads),
         "--python-exit-code",
         "1",
+        *cache_flags,
         "-P",
         str(args.script.resolve()),
         "--",

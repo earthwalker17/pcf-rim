@@ -71,6 +71,22 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(set(metrics), {"script", "threads", "exit_code", "elapsed_s"})
         self.assertEqual((metrics["threads"], metrics["script"]), (1, self.script.name))
 
+    def test_bytecode_preference_reaches_the_worker_before_the_job(self):
+        for suppress in (True, False):
+            with self.subTest(suppress=suppress):
+                with patch.object(launcher.sys, "dont_write_bytecode", suppress):
+                    self.assertEqual(self.run_job(), 0)
+                command = self.start.call_args.args[0]
+                script = command.index("-P")
+                if suppress:
+                    self.assertEqual(
+                        command[script - 2 : script],
+                        ["--python-expr", "import sys; sys.dont_write_bytecode = True"],
+                    )
+                else:
+                    self.assertNotIn("--python-expr", command)
+                self.assertEqual(command[script + 1], str(self.script.resolve()))
+
     def test_worker_priority_default_override_and_explicit_choice(self):
         with (
             patch.object(subprocess, "CREATE_NO_WINDOW", 8, create=True),

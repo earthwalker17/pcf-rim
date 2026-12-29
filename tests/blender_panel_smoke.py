@@ -225,11 +225,13 @@ def main():
     if not bpy.app.background:
         raise RuntimeError("Use a fresh background Blender process for this test")
     paths = list(sys.path)
+    previous_flag = sys.dont_write_bytecode
     initial = set(bpy.context.scene.objects)
     panel = runpy.run_path(str(PANEL), run_name="__main__")
     try:
         assert panel["_error"] is None, panel["_error"]
         assert set(bpy.context.scene.objects) == initial and sys.path == paths
+        assert sys.dont_write_bytecode == previous_flag
         with TemporaryDirectory() as directory:
             check(panel, Path(directory))
     finally:

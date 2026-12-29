@@ -29,11 +29,15 @@ def _helpers():
         if previous and Path(getattr(previous, "__file__", "") or "").resolve() != init.resolve():
             raise ImportError("Restart Blender to switch PCF checkouts.")
         sys.path.insert(0, str(folder))
+        previous_flag = sys.dont_write_bytecode
         try:
+            # Opening a verified archive should leave the source tree untouched.
+            sys.dont_write_bytecode = True
             from pcf_blend import assembly, exchange
 
             return assembly, exchange
         finally:
+            sys.dont_write_bytecode = previous_flag
             sys.path.remove(str(folder))
     raise ImportError("Open pcf_panel.py from disk beside pcf_blend.")
 
