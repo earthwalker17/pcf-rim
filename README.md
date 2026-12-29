@@ -38,6 +38,7 @@ Open `build/cover/reassembled.blend` directly or use `python tools/open_blender.
 | Remove branches or omit inferred geometry for a GLB reader | [Partial assemblies](docs/subsets.md) |
 | Edit one mesh on a low-memory workstation | [Lightweight native components](docs/components.md) |
 | Extract a washer from one screw and return it | [Shell separation](docs/pieces.md) |
+| Extract geometry from a scene with shader groups or coordinate objects | [Prepare an editing source](docs/components.md#prepare-a-scene-with-complex-materials) |
 | Bring several edits into a working copy or a lit scene | [Merge mesh edits](docs/merge.md) |
 | Check which meshes changed after an edit | [Compare a returned part](docs/validation.md#compare-a-returned-part) |
 | Search parts, mounting frames and evidence offline | [Parts catalogue](docs/catalog.md) |

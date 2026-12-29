@@ -12,6 +12,42 @@ changes at a checkpoint, the command stops and attempts to withdraw the
 outputs it created. It uses exclusive creation for new files. These checks
 do not lock the source, make a batch of writes atomic or cover a power loss.
 
+## Prepare a scene with complex materials
+
+If a local PCF assembly uses a node group, a coordinate object or a texture
+image, direct extraction may report an unsupported dependency. Use
+[prepare_edit.py](../blender/prepare_edit.py) once on that scene. It builds
+a plain source for geometry work. Here is the complete round trip on the
+[inspection cover](quickstart.md). You can use the same commands with a
+lit version of the cover and its own copy of the materials.
+
+```sh
+python tools/run_blender.py --threads 1 blender/prepare_edit.py build/cover/access-cover.blend build/edit-base.blend
+python tools/run_blender.py --threads 1 blender/component_cli.py extract build/edit-base.blend --root lid.screw.02 build/one-screw.blend
+```
+
+Open `one-screw.blend`, change the screw in Edit Mode, return to Object
+Mode and save as `build/one-screw-v2.blend`. Leave the original scene and
+`edit-base.blend` unchanged. The new working copy takes its lighting and
+shaders from the scene after `--onto`.
+
+```sh
+python tools/run_blender.py --threads 1 blender/merge_edits.py build/edit-base.blend --edit build/one-screw-v2.blend lid.screw.02 --onto build/cover/access-cover.blend --out build/assembled-v2.blend
+```
+
+The preparation step keeps registered meshes, empty mounts, PCF metadata,
+slot names and their order. It checks the saved copy's vertex and face
+data, linked instances, UVs, attributes and viewport colours. The plain
+materials use diffuse colour, roughness and metallic value from Blender's
+material properties. Their appearance can differ from the node graph.
+The plain scene omits lighting, cameras, notes, shader trees and the
+original collection layout. Each component must come from that exact copy.
+A second run creates a separate editing source.
+
+Choose a new path for each result. Full assembly preparation and the final
+[merge](merge.md) both need enough memory to open the original file. The
+ordinary static mesh and installation checks below still apply.
+
 ## Extract one or several branches
 
 Use the [inspection cover](quickstart.md) in `build/cover`. If you already
@@ -191,10 +227,13 @@ material grouping separately.
 ```sh
 python tools/run_blender.py --threads 1 tests/blender_component_smoke.py
 python tools/run_blender.py --threads 1 tests/blender_group_smoke.py
+python tools/run_blender.py --threads 1 tests/blender_prepare_edit_smoke.py
 ```
 
 The [smoke test](../tests/blender_component_smoke.py) uses only the public cover. It checks branch sharing, first-open framing, a rotated installation, material identity and note retention. It also divides the cover among nested roots, verifies unique ownership, and returns an edit from a mesh with a cut child. Unsafe filenames, changed boundaries, external script links, stale sources, extra geometry edits and displaced mounts must fail. A successful run prints `PCF_COMPONENT_OK`.
 
 The [group test](../tests/blender_group_smoke.py) checks the combined component workflow. A successful run prints `PCF_GROUP_OK`.
+
+The [studio test](../tests/blender_prepare_edit_smoke.py) prepares a cover with a material that refers to an object through a shader group. It edits one of eight shared screws, merges it back and reopens the result with the group's reference, UVs, seams, custom properties, camera and notes intact.
 
 The [component command](../blender/component_cli.py) and Blender tests use GPL-3.0-or-later. The [rights notice](../NOTICE.md) covers documentation and asset distribution. Extracting a file does not change its distribution rights.

@@ -7,6 +7,11 @@ made independently from the same installation. It also accepts a single
 edit. The optional `--onto` argument applies those edits to a compatible
 copy with its own materials, lights and cameras.
 
+If your only source is a studio scene with object-dependent materials,
+[prepare an editing source](components.md#prepare-a-scene-with-complex-materials)
+first. Pass that same file to extraction and merge. Use the studio scene
+as the `--onto` destination.
+
 ## Edit two screws in separate files
 
 Begin with the [public cover](quickstart.md) and keep its
