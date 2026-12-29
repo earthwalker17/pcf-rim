@@ -93,6 +93,36 @@ apply. Check the Outliner and Local View if the match is unavailable. A failed
 lookup leaves your current selection intact. The search controls use temporary
 window manager properties. They add no fields to the assembly or scene.
 
+## Open a saved camera view
+
+For a project with cameras, use the exact, case-sensitive **object name**
+shown in the Outliner. The following example assumes your project contains
+a camera object named `Camera.01`. Replace the path and name with your own.
+Quote names containing spaces.
+
+```sh
+python -B tools/open_blender.py build/assembly.blend --camera "Camera.01"
+```
+
+The launcher sets the active scene camera for this session and enters
+Camera View in the first 3D Viewport of the current window. This also works
+when that viewport uses a local camera. With no 3D Viewport open, the scene
+camera still changes. The launcher leaves the selection, frame and saved file
+unchanged. Use a new filename if you want to save the camera choice.
+
+Choose either `--camera` or `--select`. The camera name must identify one
+camera object in the current scene. A camera data name or a PCF ID can differ
+from its object name. If the camera is unavailable, inspect the active view
+layer, collection visibility and Local View in the first 3D Viewport.
+
+To check the scene camera without opening a window, append `--check`.
+Look for **PCF_CAMERA_OK Camera.01** and a zero exit status. Background mode
+checks the active scene camera and skips viewport filters and framing.
+
+```sh
+python -B tools/open_blender.py build/assembly.blend --camera "Camera.01" --check
+```
+
 ## What the controls affect
 
 The active object determines the part or branch. Selecting a group in the

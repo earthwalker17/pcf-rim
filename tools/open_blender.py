@@ -15,7 +15,7 @@ PANEL = Path(__file__).resolve().parents[1] / "blender" / "pcf_panel.py"
 # Match pcf_blend.assembly.ID_RE without importing Blender into the host.
 PART_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,59}")
 
-# Keep both probes fixed. The project path and ID are separate arguments.
+# Keep probes fixed. Paths, IDs and camera names travel as separate arguments.
 CHECK = """
 import bpy
 if not getattr(bpy.types, 'PCF_PT_assembly', None) or not hasattr(bpy.ops.pcf, 'restore'):
@@ -64,12 +64,67 @@ if bpy.app.background:
 """
 
 
-def command(project, *, check=False, select=None):
+CAMERA = """
+import bpy
+import sys
+
+if len(sys.argv) < 3 or sys.argv[-2] != "--":
+    raise RuntimeError("Expected a camera object name after --")
+name = sys.argv[-1]
+context = bpy.context
+scene = context.scene
+layer = context.view_layer
+matches = [obj for obj in scene.objects if obj.name == name]
+if not matches:
+    raise RuntimeError("No object with this exact name in the current scene: " + name)
+if len(matches) != 1:
+    raise RuntimeError("Ambiguous object name in the current scene: " + name)
+camera = matches[0]
+if camera.type != "CAMERA":
+    raise RuntimeError("The named object is not a camera: " + name)
+if camera.data is None or any(getattr(block, "is_missing", False) for block in (camera, camera.data)):
+    raise RuntimeError("Missing camera data: " + name)
+if not scene.is_editable or layer.objects.get(name) != camera or camera.hide_viewport:
+    raise RuntimeError("Camera unavailable in the active scene or view layer: " + name)
+
+space = None
+if not bpy.app.background and context.window:
+    for area in context.window.screen.areas:
+        if area.type == "VIEW_3D":
+            space = area.spaces.active
+            break
+if space is not None:
+    if not space.region_3d or not camera.visible_get(view_layer=layer, viewport=space):
+        raise RuntimeError("Camera unavailable in the first 3D Viewport: " + name)
+elif not camera.visible_get(view_layer=layer):
+    raise RuntimeError("Camera hidden in the active view layer: " + name)
+
+scene.camera = camera
+if space is not None:
+    # A viewport using Local Camera can point elsewhere even after a scene change.
+    if space.camera != camera:
+        space.camera = camera
+    space.region_3d.view_perspective = "CAMERA"
+    if space.camera != camera or space.region_3d.view_perspective != "CAMERA":
+        raise RuntimeError("Could not enter Camera View for: " + name)
+if scene.camera != camera:
+    raise RuntimeError("Could not activate the requested scene camera: " + name)
+print("PCF_CAMERA_OK", camera.name, flush=True)
+"""
+
+
+def command(project, *, check=False, select=None, camera=None):
+    if select is not None and camera is not None:
+        raise ValueError("Choose either --select or --camera")
     if select is not None and (not isinstance(select, str) or not PART_ID.fullmatch(select)):
         raise ValueError(
             "Start the PCF ID with an ASCII letter or digit. "
             "Use up to 60 ASCII letters, digits, dots, hyphens or underscores."
         )
+    if camera is not None and (
+        not isinstance(camera, str) or not camera.strip() or not camera.isprintable()
+    ):
+        raise ValueError("Use a nonblank, printable camera object name")
     project = Path(project).resolve(strict=True)
     if not project.is_file() or project.suffix.lower() != ".blend":
         raise ValueError("Choose a .blend file")
@@ -85,17 +140,23 @@ def command(project, *, check=False, select=None):
         args.extend(["--python-expr", CHECK])
     if select is not None:
         args.extend(["--python-expr", SELECT, "--", select])
+    elif camera is not None:
+        args.extend(["--python-expr", CAMERA, "--", camera])
     return args
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path)
-    parser.add_argument("--select", metavar="PCF_ID", help="Select an exact, case-sensitive PCF ID")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--select", metavar="PCF_ID", help="Select an exact, case-sensitive PCF ID")
+    target.add_argument(
+        "--camera", metavar="OBJECT_NAME", help="Activate an exact, case-sensitive camera object"
+    )
     parser.add_argument("--check", action="store_true", help="Verify in a background process")
     args = parser.parse_args(argv)
     try:
-        launch = command(args.project, check=args.check, select=args.select)
+        launch = command(args.project, check=args.check, select=args.select, camera=args.camera)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     try:
