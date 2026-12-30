@@ -1,0 +1,14 @@
+PCF Rim uses separate licences by component.
+
+Original standalone toolkit programs, tests, schemas and documentation
+are distributed under MIT. See LICENSES/MIT.txt.
+
+Blender integrations, Blender-dependent examples and the static release's
+construction programs are distributed under GPL-3.0-or-later, except as
+marked. See LICENSES/GPL-3.0-or-later.txt.
+
+The software licences do not cover the artwork. Original artwork is
+offered under CC BY-NC 4.0 only where the contributors hold rights.
+Third-party works and underlying designs are excluded.
+
+See NOTICE.md for attribution, scope and exclusions.
