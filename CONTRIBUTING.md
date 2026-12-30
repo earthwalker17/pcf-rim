@@ -8,7 +8,7 @@ Submit only work you can license under the relevant terms in [NOTICE.md](NOTICE.
 
 ## Check a change
 
-Run [the sample](README.md) in a fresh folder. From the checkout root run the following checks in PowerShell. On macOS or Linux replace the first line with `export PYTHONPATH=src`.
+Run [the sample](docs/toolkit.md#try-it-in-two-commands) in a fresh folder. From the checkout root run the following checks in PowerShell. On macOS or Linux replace the first line with `export PYTHONPATH=src`.
 
 ```powershell
 $env:PYTHONPATH = "src"

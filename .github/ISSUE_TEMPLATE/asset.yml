@@ -1,0 +1,30 @@
+name: Asset or rebuild problem
+description: Report an incorrect part, missing resource or failed construction step.
+title: "[Asset] "
+body:
+  - type: input
+    id: edition
+    attributes:
+      label: Edition and download
+      placeholder: v1.0.0 / PCF-Dock-1.0.zip
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Scene, camera, part ID or build step
+      placeholder: Docked.blend / Camera.trunnion / knee.r.out.race
+  - type: input
+    id: environment
+    attributes:
+      label: Application version and operating system
+      placeholder: Blender 4.5.3 LTS on Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps and observations
+      description: Include the steps, expected result and observed result. Remove private paths and tokens from logs. Link to third-party evidence instead of uploading it.
+    validations:
+      required: true

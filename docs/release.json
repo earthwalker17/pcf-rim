@@ -1,0 +1,60 @@
+{
+  "edition": "PCF Rim | Static 1.0",
+  "version": "v1.0.0",
+  "assets": [
+    {
+      "name": "PCF-Atlas-1.0.zip",
+      "bytes": 1753618595,
+      "sha256": "47b3b1c7df0fb3cf3d04b7bb19605fccd0a1f0b32fc758ede519e4cce93cf815",
+      "url": "https://github.com/earthwalker17/pcf-rim/releases/download/v1.0.0/PCF-Atlas-1.0.zip"
+    },
+    {
+      "name": "PCF-Body-1.0.zip",
+      "bytes": 37391643,
+      "sha256": "5cfd5c7ca1d316a154b7ec67d9c4c1ee531d25e011f2cfd946642e99eefd67d6",
+      "url": "https://github.com/earthwalker17/pcf-rim/releases/download/v1.0.0/PCF-Body-1.0.zip"
+    },
+    {
+      "name": "PCF-Body-Kit-1.0.zip",
+      "bytes": 40572580,
+      "sha256": "6372a2b47f2038d6575d69235ac3340a77b2bc79c373c8343329f92fb26452d1",
+      "url": "https://github.com/earthwalker17/pcf-rim/releases/download/v1.0.0/PCF-Body-Kit-1.0.zip"
+    },
+    {
+      "name": "PCF-Dock-1.0.zip",
+      "bytes": 30518450,
+      "sha256": "f7b71afd7d52e3d7038c11bb0a8f4df207d876301e9e0e0a59e917bf5139ab4f",
+      "url": "https://github.com/earthwalker17/pcf-rim/releases/download/v1.0.0/PCF-Dock-1.0.zip"
+    },
+    {
+      "name": "PCF-Dock-Kit-1.0.zip",
+      "bytes": 101112801,
+      "sha256": "181f4aa0e0324ce02f07c4b862b7d85dbb7f1bc082d1e22031de35ed3b280f08",
+      "url": "https://github.com/earthwalker17/pcf-rim/releases/download/v1.0.0/PCF-Dock-Kit-1.0.zip"
+    },
+    {
+      "name": "PCF-Dock-PBR-1.0.zip",
+      "bytes": 89445402,
+      "sha256": "e4eb0802dd101727ace4c7733306006c13f3cfc0e67e6b748b4d21430fa46513",
+      "url": "https://github.com/earthwalker17/pcf-rim/releases/download/v1.0.0/PCF-Dock-PBR-1.0.zip"
+    },
+    {
+      "name": "PCF-Enamel-1.0.zip",
+      "bytes": 52229418,
+      "sha256": "9468ba9bd6d4ed5d1522cab722ce3c09914edc284550d5a88c20f01ae503b27d",
+      "url": "https://github.com/earthwalker17/pcf-rim/releases/download/v1.0.0/PCF-Enamel-1.0.zip"
+    },
+    {
+      "name": "PCF-Plates-1.0.zip",
+      "bytes": 141134088,
+      "sha256": "823541a48bc1578f954b468a02425de584fd741d12a40ba070bbbeac97641bcf",
+      "url": "https://github.com/earthwalker17/pcf-rim/releases/download/v1.0.0/PCF-Plates-1.0.zip"
+    },
+    {
+      "name": "PCF-Source-1.0.zip",
+      "bytes": 6856648,
+      "sha256": "3f7a977cc5e210efd87fc3d017f555f03a8ed3b27811637209efc8c64aa74a3d",
+      "url": "https://github.com/earthwalker17/pcf-rim/releases/download/v1.0.0/PCF-Source-1.0.zip"
+    }
+  ]
+}
