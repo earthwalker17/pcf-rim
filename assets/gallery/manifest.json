@@ -1,0 +1,847 @@
+{
+  "edition": "PCF Rim | Static 1.0",
+  "credit": "PCF Rim contributors",
+  "licence": "CC-BY-NC-4.0 for original visual contributions only",
+  "terms": "../../NOTICE.md",
+  "archive": "PCF-Plates-1.0.zip",
+  "provenance": "Each JPEG is a display copy of the named PNG from a Blender project or technical plate. Source sizes are in pixels. The rendered pixels in the PNGs are unchanged. The location fields in the camera file headers have been removed.",
+  "plates": [
+    {
+      "file": "dock-docked.jpg",
+      "sha256": "abace9279ddb1aac997f9d65778c1629951cf235b9270b6e6488b3bc39ecc54c",
+      "source": "dock-docked.png",
+      "source_sha256": "26d3ce8c07d2806ed26e89a4f0df8cc07aa6754619f1f8787baa44bba0a4c1db",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "build/Docked/Cameras/docked/frame.png",
+      "camera": "Camera.docked"
+    },
+    {
+      "file": "dock-tug.jpg",
+      "sha256": "4eb352de99e7ea9865a2aa7e7241c3ba8fc97d097650acef5f279fec30a35f43",
+      "source": "dock-tug.png",
+      "source_sha256": "d1da74a5bec75b0c9916969e6b8f919cde25897d737ed9ae1a2a733942218854",
+      "size": [
+        1024,
+        576
+      ],
+      "view": "build/Docked/Cameras/tug/frame.png",
+      "camera": "Camera.tug"
+    },
+    {
+      "file": "dock-trunnion.jpg",
+      "sha256": "a5c102541386c6d87ed871e2cfc57b8e4f56aae604b8e32c41572f8a50369031",
+      "source": "dock-trunnion.png",
+      "source_sha256": "00a8eb1b7b1c8b1776f8d7610d51d90604067466014cfb00125a365c89efdb2f",
+      "size": [
+        1024,
+        576
+      ],
+      "view": "build/Docked/Cameras/trunnion/frame.png",
+      "camera": "Camera.trunnion"
+    },
+    {
+      "file": "dock-chain.jpg",
+      "sha256": "e8029641324f9510f82fbc41d15d353b8f3cd333a1b0efa19995e0ed301c08a0",
+      "source": "dock-chain.png",
+      "source_sha256": "1e1aeb050b685785baaeb5dd9aa6e17c9e5b600ae563b2eb03311e78a55fff77",
+      "size": [
+        1024,
+        576
+      ],
+      "view": "build/Docked/Cameras/chain/frame.png",
+      "camera": "Camera.chain"
+    },
+    {
+      "file": "dock-scaffold.jpg",
+      "sha256": "3bc1944bb71aeff48bece9ca0ec57c783fa77e404d3bf891212f143022c9bea2",
+      "source": "dock-scaffold.png",
+      "source_sha256": "d8a28b7b0af1bf05c6d7fd83d73059e13b70f6b7ae5f68df5e782223b64c4732",
+      "size": [
+        1024,
+        576
+      ],
+      "view": "build/Docked/Cameras/scaffold/frame.png",
+      "camera": "Camera.scaffold"
+    },
+    {
+      "file": "dock-chamber.jpg",
+      "sha256": "6a7853a05f6324b17363463029fa6a760e3a585d689ea8f41152f3e685367b06",
+      "source": "dock-chamber.png",
+      "source_sha256": "5d63d5ace31fc3e5c9f36fef54be11497be310e6d4b9eabb8569cff0ec72be1b",
+      "size": [
+        1024,
+        576
+      ],
+      "view": "build/Docked/Cameras/chamber/frame.png",
+      "camera": "Camera.chamber"
+    },
+    {
+      "file": "dock-cowl.jpg",
+      "sha256": "25ccfa276ab8f9986626a803c77f603d7ff5c47e56d35fe33c80c01ab80e9459",
+      "source": "dock-cowl.png",
+      "source_sha256": "4d83f9e0410f59e189cf1e16688773d3eb00ed52d17e8726fbe5d91b9f198b11",
+      "size": [
+        1024,
+        576
+      ],
+      "view": "build/Docked/Cameras/cowl/frame.png",
+      "camera": "Camera.cowl"
+    },
+    {
+      "file": "dock-twins.jpg",
+      "sha256": "46c616cc5c4759d6c3fba2b9d3b5d56573ca4e337e912144ea439812834eab76",
+      "source": "dock-twins.png",
+      "source_sha256": "2c036361e48fc2d3f497d51f6f3a435f2dc34f2c42a064adf4ee3314d102eab1",
+      "size": [
+        1024,
+        576
+      ],
+      "view": "build/Docked/Cameras/twins/frame.png",
+      "camera": "Camera.twins"
+    },
+    {
+      "file": "dock-terminal.jpg",
+      "sha256": "2a861129849b3f064650625e0474fdaff66556bd01e57a88501db9643ffff771",
+      "source": "dock-terminal.png",
+      "source_sha256": "061fbb612b111a3183c15720b4b2613e4295cad8eeda6edc03ced954fbba8e63",
+      "size": [
+        1024,
+        576
+      ],
+      "view": "build/Docked/Cameras/terminal/frame.png",
+      "camera": "Camera.terminal"
+    },
+    {
+      "file": "dock-gantrytop.jpg",
+      "sha256": "0bebdb6428990f37835cae0207a37117d048cd8f31b4a49ea8f07790d24ca0b7",
+      "source": "dock-gantrytop.png",
+      "source_sha256": "d7f5149b25e9d9fe60a4545994ab29a3ce8486cc34d5dd2674ddd102eb8e7ef9",
+      "size": [
+        1024,
+        576
+      ],
+      "view": "build/Docked/Cameras/gantrytop/frame.png",
+      "camera": "Camera.gantrytop"
+    },
+    {
+      "file": "dock-spine.jpg",
+      "sha256": "8e58ae5f235e3abbd19f916ea969323f4a76a64afdbd099be61376023322eab1",
+      "source": "dock-spine.png",
+      "source_sha256": "69f1d3c7b8c9422e1c9a186cabb596bbf79bf239a962723d2caf7b918e0826f3",
+      "size": [
+        1024,
+        576
+      ],
+      "view": "build/Docked/Cameras/spine/frame.png",
+      "camera": "Camera.spine"
+    },
+    {
+      "file": "dock-jamb.jpg",
+      "sha256": "bb1579f27cff4b06da0ac3b7b267a44345515d84a381762871768be75f70afc6",
+      "source": "dock-jamb.png",
+      "source_sha256": "245b3d428c438f499a4e22bd244f462d288768a5d701eba43019282bdf69f5bf",
+      "size": [
+        1024,
+        576
+      ],
+      "view": "build/Docked/Cameras/jamb/frame.png",
+      "camera": "Camera.jamb"
+    },
+    {
+      "file": "access.jpg",
+      "sha256": "1a290c11b191374e8a11aea17839e3d4064b29b73906ea679c2a53bf7a61de2d",
+      "source": "access.png",
+      "source_sha256": "ed5c7b18e9ebe91f804851e64eff48f583d5bf78fbfdcfd1db46a9f9895e71c2",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Access/scaffold.master.png"
+    },
+    {
+      "file": "aft.jpg",
+      "sha256": "af4c5d4026be78cbdda00a32ad89fcbc8a3b4ad557ca6a14a8584e0c7e517879",
+      "source": "aft.png",
+      "source_sha256": "be10fe183b2ca0875a5a46865dd49bc5554b161599700ed735e7e1eeb97b5ed7",
+      "size": [
+        1800,
+        2700
+      ],
+      "view": "renders/Aft/winch.master.png"
+    },
+    {
+      "file": "apex.jpg",
+      "sha256": "1466b5116a4d75a3605ab1e6db1e437ef29846b4409e31bac064ba6388c3b93a",
+      "source": "apex.png",
+      "source_sha256": "1c8f911e64dbdada87119bd57f0431411c29f1e24359a349e89dca2e15572c0f",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Apex/gantrytop.master.png"
+    },
+    {
+      "file": "apron.jpg",
+      "sha256": "d86cd36c7b65c59d29e96a4432801fdb00dd62033f54ee9a4576c5d93cb1df56",
+      "source": "apron.png",
+      "source_sha256": "d2e1a78e0868a0c1a8b7067d58bb02ffb538b6a4a1ee162ce80d8a3119755989",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Apron/tug.master.png"
+    },
+    {
+      "file": "at-scale.jpg",
+      "sha256": "931b7545b6af467314462471c9992c78b6df65b53b2327cf0d6349abfe37f4ee",
+      "source": "at-scale.png",
+      "source_sha256": "a49e7648474a7c2d51f895caedbde7106e49a7483a7df81bf7cb99eeafddcddd",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/At-Scale/threshold.master.png"
+    },
+    {
+      "file": "bearing.jpg",
+      "sha256": "9943095e199d69ca390c867a7eeac4290c133a933725c11f10ca4d7b78655edc",
+      "source": "bearing.png",
+      "source_sha256": "c9746aaf583e6d34882696a649887a0fc896649194688e4b74b365e0bdad43b6",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Bearing/trunnion.master.png"
+    },
+    {
+      "file": "chamber.jpg",
+      "sha256": "22095fb9cad84f16edebf4f84fa5036ef44ecd22a9d953d5392eefd64530b702",
+      "source": "chamber.png",
+      "source_sha256": "0068db4c91163cbb75a9a7c7890b5dc909bc08975afc6d46acea5c6894ba9fde",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Chamber/chamber.master.png"
+    },
+    {
+      "file": "closed.jpg",
+      "sha256": "ba35a04e17ce3c38f0288c625f25591f85f97af83bc85691cfbfc8d9e87e73f7",
+      "source": "closed.png",
+      "source_sha256": "a7f85d8a4e68a95e3b3e784b0598dbabeb2ff2592413b0d4a1afd4fed0eba704",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Closed/scaffold.master.png"
+    },
+    {
+      "file": "cooling.jpg",
+      "sha256": "1bd251228e7203a84dd2e932e2b1bad111405c3ed59529e12349a1a9ee737522",
+      "source": "cooling.png",
+      "source_sha256": "a0abafa9d11f856d346717c9f569aa8965d029cbb38f79da28b51c9982c34982",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Cooling/spine.master.png"
+    },
+    {
+      "file": "crest.jpg",
+      "sha256": "63dad1283eb0a6e531d7b742f8ebf05420c11064c08d148a774024f8d5b19832",
+      "source": "crest.png",
+      "source_sha256": "8628035d95e30661bc282f895970bb20a84a592c880b1bbae2b789759a7ddeec",
+      "size": [
+        2560,
+        1440
+      ],
+      "view": "renders/Crest/crest.master.png"
+    },
+    {
+      "file": "empty-bay.jpg",
+      "sha256": "7210fa1aba6f4b113fb70627d53cb8a34480e75699c96b56516e6d6fec7f8522",
+      "source": "empty-bay.png",
+      "source_sha256": "154064ccce81f24106d47b85a313fc8180a1bd01b156e037e5535e145233540e",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Empty-Bay/threshold.master.png"
+    },
+    {
+      "file": "exposed.jpg",
+      "sha256": "44d8f65408dbc13029a0ed7a6b6ee6e91b502e07fbe4c20da9f1667cbf480c87",
+      "source": "exposed.png",
+      "source_sha256": "c17d26b12232f949d5c716005fa3433992a769aff6efa75b5706014c180e5b04",
+      "size": [
+        1800,
+        2700
+      ],
+      "view": "renders/Exposed/vigil.master.png"
+    },
+    {
+      "file": "reticle.jpg",
+      "sha256": "85b9a44a4c833f777fe22b16ba631ae10eedecdf97d3df14f932a53806c9bcc7",
+      "source": "reticle.png",
+      "source_sha256": "f07c166ac0f0ac2a7098ce09f072e8d5adc0c88c031b7140710d947a97be47d4",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Flight-Deck/reticle.master.png"
+    },
+    {
+      "file": "twins.jpg",
+      "sha256": "000db07a28c18433f6bb73d4e785ce14eb296fbe940c7e47a800eb2bf6485805",
+      "source": "twins.png",
+      "source_sha256": "1d7ffb7623d1cfb2af5e510faa5a9d52f6056a213f5d499f1384f41631b0911d",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Flight-Deck/twins.master.png"
+    },
+    {
+      "file": "grasp.jpg",
+      "sha256": "06735b74eeb1357b682ccf2bc6944e49e6ceeb6331490760bcbf4c8476a43041",
+      "source": "grasp.png",
+      "source_sha256": "650d467c62f5aa8ecc8c2e00021499a0e788e8bdbc29849bd7dccc2a42cfb14d",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Grasp/chain.master.png"
+    },
+    {
+      "file": "heel.jpg",
+      "sha256": "d075b7817a3d556a842916148c84572d0dbbaa6758e0dfd96920967942dc1001",
+      "source": "heel.png",
+      "source_sha256": "bdb01603562d7f52e09a082fb0b972331dc858919a85317b3e441cd90f46053b",
+      "size": [
+        2560,
+        1440
+      ],
+      "view": "renders/Heel/landing.master.png"
+    },
+    {
+      "file": "inspection.jpg",
+      "sha256": "6c628e944392044de7bd2475ff34ec05d6d2925dc0682c299e7ceb1916c1a696",
+      "source": "inspection.png",
+      "source_sha256": "aedda5af634b06e186a5c1c8e7e3f57bf3c9843984f0c114a42fc62f27fa1b6a",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Inspection/beam.master.png"
+    },
+    {
+      "file": "outreach.jpg",
+      "sha256": "8847b096292067ff830f4a5014c40f598579b20e6d97f43f25165fbfac20900d",
+      "source": "outreach.png",
+      "source_sha256": "ca524884ce5bff64576104f71f7fcffbcf64e3e20d555673018d5a9dcb2186b8",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Outreach/service.master.png"
+    },
+    {
+      "file": "portrait.jpg",
+      "sha256": "aba7975aac321bad5276ad39c748c80c0d889a612e309ec119a618c910096cd4",
+      "source": "portrait.png",
+      "source_sha256": "bbc08fdd68e79687cde98e7970438ec51a7e4e9357b504697efa7ea97dc21e20",
+      "size": [
+        1800,
+        2700
+      ],
+      "view": "renders/Portrait/vigil.master.png"
+    },
+    {
+      "file": "saddle.jpg",
+      "sha256": "ecd5e1c043ad38d03cb07abd5b84ff0d48d65f2b8e4e6de948921a2e609a80a8",
+      "source": "saddle.png",
+      "source_sha256": "3be85e64494b2739790e701d8d87bee10630c375d814c7fa2d43bac22f567256",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Saddle/headrest.master.png"
+    },
+    {
+      "file": "watch.jpg",
+      "sha256": "4d60631bae59e109952383a20f1dbc85ee55edc0cb69189f56a4d70f2fef00c4",
+      "source": "watch.png",
+      "source_sha256": "13e31166dcc55ac68061a459c9150c6795b7b25060b989dcf78b7a64f41cd0c5",
+      "size": [
+        1920,
+        1080
+      ],
+      "view": "renders/Watch/cowl.master.png"
+    },
+    {
+      "file": "register-knee.jpg",
+      "sha256": "f7a837dd3868af7f81e23f0f6f8c4a57b2079c653a04af701d75610da77ec825",
+      "source": "register-knee.png",
+      "source_sha256": "7ef7a3b3f1964c048b2ea03873489c3be6410c9b6311b40e13b967e01fc6beea",
+      "size": [
+        2780,
+        2072
+      ],
+      "view": "renders/Register/knee.sheet.png"
+    },
+    {
+      "file": "register-pod.jpg",
+      "sha256": "e1cb79a6593f60743589577e139a31225a446702c0c3bd0aea8855ee8e43a975",
+      "source": "register-pod.png",
+      "source_sha256": "23cb1a660b6d315384380ff6c62646ff1abf18d2fb6b362f4ffdd280d5c99ce7",
+      "size": [
+        2780,
+        2072
+      ],
+      "view": "renders/Register/pod.sheet.png"
+    },
+    {
+      "file": "register-reactor.jpg",
+      "sha256": "2922406bf8fc209520f4ca0ae1a3dd42606815d25f8289a625e516cbd27dbea3",
+      "source": "register-reactor.png",
+      "source_sha256": "ad9e5eb5eceba5919fe00593719af657bc87907a542eb6d3ecd0f159d6db125e",
+      "size": [
+        2780,
+        2072
+      ],
+      "view": "renders/Register/reactor.sheet.png"
+    },
+    {
+      "file": "register-shoulder.jpg",
+      "sha256": "645467a97a6b427fdfd0e04df711e27a9f203b778e0d6232b7cb51095eb63ea4",
+      "source": "register-shoulder.png",
+      "source_sha256": "4cf6c431e4ef3b74779a7207f6bc3c3f1658cd3026a4781412bd44eca76a2a48",
+      "size": [
+        2780,
+        2072
+      ],
+      "view": "renders/Register/shoulder.sheet.png"
+    },
+    {
+      "file": "register-systems.jpg",
+      "sha256": "3cd27c71574df1346897a83c09bd3fcb1428bc3e6fd26abcd7fcbb164213c3ae",
+      "source": "register-systems.png",
+      "source_sha256": "d995e5b8ec5b8e9d27487dd2969545bb28bfebaaf81375095c7568b086c72c06",
+      "size": [
+        2780,
+        2072
+      ],
+      "view": "renders/Register/systems.sheet.png"
+    },
+    {
+      "file": "cutaway-deck.jpg",
+      "sha256": "455f4ef411254a080052ab490360846acd28f5bec7187ee760ee42b10ce1cae2",
+      "source": "cutaway-deck.png",
+      "source_sha256": "bd089109e605bc35f657084f9e7c9989984e9e000d6aa20e766c121b67ca57c1",
+      "size": [
+        1800,
+        1500
+      ],
+      "view": "renders/Cutaway/deck.png"
+    },
+    {
+      "file": "cutaway-deck-whole.jpg",
+      "sha256": "31c1b398e1715647fc1f61b60c436c02efde897ec2c77bfd3d14015eb57d1019",
+      "source": "cutaway-deck-whole.png",
+      "source_sha256": "2733c8e5bab85c08c532024b05469a58c350a39e74f4ca75b9ce5b1aa07a6833",
+      "size": [
+        1800,
+        1500
+      ],
+      "view": "renders/Cutaway/deck.whole.png"
+    },
+    {
+      "file": "cutaway-face.jpg",
+      "sha256": "37aeb169fb49f3d9cd3057fdd9f2024865aba158616c7170756721818e4c4ef1",
+      "source": "cutaway-face.png",
+      "source_sha256": "bac0a8a3dcf488d5c39740ed9f4e7fea35c7ef166870d36a5d37cbdf892ee874",
+      "size": [
+        1800,
+        1500
+      ],
+      "view": "renders/Cutaway/face.png"
+    },
+    {
+      "file": "cutaway-face-whole.jpg",
+      "sha256": "94626180b07a8b93f881242de958241cd3e38ceebe2aed605a1759ebd4af5f02",
+      "source": "cutaway-face-whole.png",
+      "source_sha256": "a24e1c6905de084464308df6f8c6ee3e8285e69d572b37286bacb14ccdfd1d5a",
+      "size": [
+        1800,
+        1500
+      ],
+      "view": "renders/Cutaway/face.whole.png"
+    },
+    {
+      "file": "cutaway-profile.jpg",
+      "sha256": "58a80b09ecbf3da6b9d5db23b14f3018913e08c2f45875ba7fd4cea867321b22",
+      "source": "cutaway-profile.png",
+      "source_sha256": "abf1493d552b894f059b669741e563217e5204e32b39ee5745bb6ed8307b07fa",
+      "size": [
+        1800,
+        1500
+      ],
+      "view": "renders/Cutaway/profile.png"
+    },
+    {
+      "file": "cutaway-profile-whole.jpg",
+      "sha256": "28ea444d2fd07da9a8317a1cc53a90cd943a9c5e6302704f9954e4609bfc6669",
+      "source": "cutaway-profile-whole.png",
+      "source_sha256": "0d869f659856aed31d231c887963953abf2d9c837947f2d916f2028a266caed2",
+      "size": [
+        1800,
+        1500
+      ],
+      "view": "renders/Cutaway/profile.whole.png"
+    },
+    {
+      "file": "survey-back.jpg",
+      "sha256": "24ed05446e48d25949adb8764b9fb23abf66f136a72cebab2118b42a8f3fbc5c",
+      "source": "survey-back.png",
+      "source_sha256": "4551740ef8088582e4ea21978f4bd017184ce3b5309fcc1ec2a73c1e83937a6d",
+      "size": [
+        1440,
+        2048
+      ],
+      "view": "renders/Survey/back.png"
+    },
+    {
+      "file": "survey-front.jpg",
+      "sha256": "e1b95822ec77a44505ee091b0381dbee721d5a0fe78df261d6c548d1db7c6744",
+      "source": "survey-front.png",
+      "source_sha256": "0722073a5bb6b1cfdfef7d4ab6ab2f101fa83dd5f44018b23a4ba760a51e49e0",
+      "size": [
+        1440,
+        2048
+      ],
+      "view": "renders/Survey/front.png"
+    },
+    {
+      "file": "survey-side.jpg",
+      "sha256": "c1e418f1f81ecccdc748b48a4b112740ebf67d4f7006373486a0abacdcc3600d",
+      "source": "survey-side.png",
+      "source_sha256": "4a9439b08819b7399205df62315645a58cf27efe997fbf5f666da20977fe8392",
+      "size": [
+        1440,
+        2048
+      ],
+      "view": "renders/Survey/side.png"
+    },
+    {
+      "file": "modules-01.jpg",
+      "sha256": "bc4a609005a88b7b598209a777cf6622d35e11d1f638b8a6c8f5427faae6ce3d",
+      "source": "modules-01.png",
+      "source_sha256": "c440e1ad4b044d74414840506e89c6ba92110eb5712da7480f5fb1bc0b6afcc7",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/01.png"
+    },
+    {
+      "file": "modules-02.jpg",
+      "sha256": "38a44d1b685b9439fdc104391915803f7ab9d8f6c2d26eaa0d663c01731ebe66",
+      "source": "modules-02.png",
+      "source_sha256": "cb74d4ff125918e9a2f8a18da1c3e23efa4aa8aa67d5466ff3cc491016b823c7",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/02.png"
+    },
+    {
+      "file": "modules-03.jpg",
+      "sha256": "9e056cc61931c6e7af3986e5ba3f508968b7f949b1e73e2b946a6cbcaa9bff15",
+      "source": "modules-03.png",
+      "source_sha256": "a3560be29d45d481c9e3694728c8522995a643b30a42c2bcfba1151c3c0e47dc",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/03.png"
+    },
+    {
+      "file": "modules-04.jpg",
+      "sha256": "e8196ce8db99ee6327d6a89edca6edaa7d8d73aa2e574c6e69644478027b5c2e",
+      "source": "modules-04.png",
+      "source_sha256": "ee20b9c196c19e9400c69d5fb420bfcf7d8669746f12fd5a693992569c8cf5c5",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/04.png"
+    },
+    {
+      "file": "modules-05.jpg",
+      "sha256": "e5c08b8970baeea780e5b5904b5dcde6f0c99bf5b45f25a422274c36c836b76c",
+      "source": "modules-05.png",
+      "source_sha256": "824f02b03a152db6f94f914de982d6771dc0654bd7e8de9bb45fe6475fcf9de2",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/05.png"
+    },
+    {
+      "file": "modules-06.jpg",
+      "sha256": "a72f7995db099000ec4bf47b8b86f8961141ee82f7fd4ec73d1208251e9a2849",
+      "source": "modules-06.png",
+      "source_sha256": "025a5ff98ef339a9dbad6e5d990c97e188e8a7b0137b7be8ed45dbc96e7244e1",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/06.png"
+    },
+    {
+      "file": "modules-07.jpg",
+      "sha256": "78b2984aeac6d12f8e04899847f5ccb2c48fa637dbe31c74caf16ce08050f765",
+      "source": "modules-07.png",
+      "source_sha256": "16afcf4b53f6ef9d06746b9896cd70618528e5c2006088d10fc402f229afe70e",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/07.png"
+    },
+    {
+      "file": "modules-08.jpg",
+      "sha256": "a4d425017d1189280145bfbc377124778f8f853a5444c3bdfa1c363cf967cb10",
+      "source": "modules-08.png",
+      "source_sha256": "4ebe272672d46001a5744b0ce92b9c500813a966de27cf7512a4d44b01c190a6",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/08.png"
+    },
+    {
+      "file": "modules-09.jpg",
+      "sha256": "9ea290882f814e979080d8dcca51d274a3026f8e368d27270d3fbb127db8e942",
+      "source": "modules-09.png",
+      "source_sha256": "50cefb6ab520b502529f82585b08619dd558fe311e70e6aba7d587907fe8c2e3",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/09.png"
+    },
+    {
+      "file": "modules-10.jpg",
+      "sha256": "784d32a1cfe2f97e2740ca2120f4fd2b9619c9dcd144864654cb2f5eb1f3b910",
+      "source": "modules-10.png",
+      "source_sha256": "c5ef1ee647e79a66e045d5fe9ca492b030beb699e303c58f5526a389768a4043",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/10.png"
+    },
+    {
+      "file": "modules-11.jpg",
+      "sha256": "923a2fd3c9d052ce32413e0125a6c75571c5e1977c97cc42b8c9839ef5e0cb01",
+      "source": "modules-11.png",
+      "source_sha256": "b566c4e01d6675dff2815bc79b96a24b1c446ebd7218bf122dfe6544709d664e",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/11.png"
+    },
+    {
+      "file": "modules-12.jpg",
+      "sha256": "86cb2e39cc5cfa15b300bd260e9fc893e212d6b0fa02b28312d6aaa95242d816",
+      "source": "modules-12.png",
+      "source_sha256": "0c0bb8583b641d730fec4b161c39614a2f632175bbfe3ed15926fb9730fadb9b",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/12.png"
+    },
+    {
+      "file": "modules-13.jpg",
+      "sha256": "2b09200d4827730fe590d4bc5a0f5800ca91842340d553a29222b1706ea71c9c",
+      "source": "modules-13.png",
+      "source_sha256": "b80ade272432ebf9153e0ee10b5c16b2c2dd70fc514778ffd1c66ac04f7f3882",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/13.png"
+    },
+    {
+      "file": "modules-14.jpg",
+      "sha256": "847fee353fe7e93b9632890ce5d75797f4473de1384aa163007430511dbb1a17",
+      "source": "modules-14.png",
+      "source_sha256": "45ff8e62276558bdfb9a53a11613ba97d06d088ee547c270e890528eddfd40db",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/14.png"
+    },
+    {
+      "file": "modules-15.jpg",
+      "sha256": "3fcbb9922c165675d02c66d6279d878c0a69a39b4712079d9d812370ce5a6e7c",
+      "source": "modules-15.png",
+      "source_sha256": "ac47bfbf8ca2385befac58a655b0fd65296d2fa33d4532294a36c8a258138a6e",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/15.png"
+    },
+    {
+      "file": "modules-16.jpg",
+      "sha256": "ec48c67a90c62528d6b5ed52bb130f57d30755359748111f77a4e30812cb3f2f",
+      "source": "modules-16.png",
+      "source_sha256": "f22975ea78dca10f1930a04cc0f4d079e5210d07ff099ded52c00434b580aeec",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/16.png"
+    },
+    {
+      "file": "modules-17.jpg",
+      "sha256": "24b613734d47e9bd065bf6289caf7c6135e3f4ecf9d22a345a7c6d1b63013b12",
+      "source": "modules-17.png",
+      "source_sha256": "ce976434da462ea9e6b2540a11e0d1709c5293d82a4fe57341d33ed951eadfa6",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/17.png"
+    },
+    {
+      "file": "modules-18.jpg",
+      "sha256": "4c84bcfcd8d0274409810c52331027d165ad26478c6894537d2f129a3bcce1b3",
+      "source": "modules-18.png",
+      "source_sha256": "bbcc7f2420ccf99278d5d417bdbcb216842a31f27a3a430ef2b95a9cd3f48484",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/18.png"
+    },
+    {
+      "file": "modules-19.jpg",
+      "sha256": "47acbb472ce7c3986a171e9867a004872f668284af02dae7cee0d999db6fb11b",
+      "source": "modules-19.png",
+      "source_sha256": "d57cad4591e7be78989fec71fb2a7cf1d1e3879bf424ae0c429334eb912dfebe",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/19.png"
+    },
+    {
+      "file": "modules-20.jpg",
+      "sha256": "26442d350fdbde89feb02aa5498563d6c41a92f2764b4b22470f8f41acca4988",
+      "source": "modules-20.png",
+      "source_sha256": "9b46968ecb36249df759d3277c5dfd3cc63b1fb9673c22cfab5ca95507716f52",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/20.png"
+    },
+    {
+      "file": "modules-21.jpg",
+      "sha256": "6685d7dcb14618269426c574e2bc3f4fc23b161436eb6ce1a05a849b603ee54d",
+      "source": "modules-21.png",
+      "source_sha256": "786c455e897efca7633f2f2c124d4aa5c05cffc885c25d77292950ddd311393b",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/21.png"
+    },
+    {
+      "file": "modules-22.jpg",
+      "sha256": "ae28e8e7e12fda1459bf3c4720187beaeeb999b4a20444bb8d44393369fc0385",
+      "source": "modules-22.png",
+      "source_sha256": "46e83d691c1629aa16e6cc13f036c7725645e4105ba835931276eed95a8dd6f7",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/22.png"
+    },
+    {
+      "file": "modules-23.jpg",
+      "sha256": "fbac8390a6004096ec46af2a0bcffef48968be0bc2d549b66317c3e884aed8f5",
+      "source": "modules-23.png",
+      "source_sha256": "35ef615803ab4c2b5213b2c885e26f0d3b935b56a130f67189df755b86ab1b59",
+      "size": [
+        1200,
+        1000
+      ],
+      "view": "renders/Modules/23.png"
+    },
+    {
+      "file": "blockout.jpg",
+      "sha256": "967eb85cd019cfc945307a22f43e066ecfee4ed7f8621fe7e09c793d9752af20",
+      "source": "blockout.png",
+      "source_sha256": "d64bb6e472268143d209818a3627b9634de9f75dbece0b193357481094a438ea",
+      "size": [
+        1440,
+        2048
+      ],
+      "view": "renders/Blockout/quarter.png"
+    },
+    {
+      "file": "structure.jpg",
+      "sha256": "8c18c717f154800169c2fe455fe153d81061d5e470d4e752359540659e0ddadb",
+      "source": "structure.png",
+      "source_sha256": "e0c996d825788a9596c0e2af14aac435d51b42d3298626618c7cd5bae2d361be",
+      "size": [
+        1440,
+        2048
+      ],
+      "view": "renders/Structure/quarter.png"
+    },
+    {
+      "file": "surface.jpg",
+      "sha256": "1868a0ead873e26a9755f772c7f9c40d669ef1e250b5c8d7830d20e432b8cd7d",
+      "source": "surface.png",
+      "source_sha256": "a0d0f16877ce882a6f76ae24a84a9973f1ffc1232f814b875bcac73695255bfb",
+      "size": [
+        1440,
+        2048
+      ],
+      "view": "renders/Surface/quarter.png"
+    },
+    {
+      "file": "gate-jamb.jpg",
+      "sha256": "321c3c4d0e36acb9b8686ea15ddb6d2425fa092aa6be834b4c852765ba9888e3",
+      "source": "gate-jamb.png",
+      "source_sha256": "86ca1986d97c06a16131516245b1e9ca0ae37ad10a81416b6ebbf63cbe870b11",
+      "size": [
+        1600,
+        1600
+      ],
+      "view": "renders/Gate/jamb.png"
+    },
+    {
+      "file": "gate-termination.jpg",
+      "sha256": "c57789a132e7e1a723c559a5ee05bef7dccebfdb27bb3f319a0b1ea389bf8a45",
+      "source": "gate-termination.png",
+      "source_sha256": "bc87774c2d6f4fe3966045f31359c9cdaeaf2a5465576acd4b78057fb160fd8d",
+      "size": [
+        1600,
+        1600
+      ],
+      "view": "renders/Gate/termination.png"
+    }
+  ]
+}
