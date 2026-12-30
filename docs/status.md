@@ -1,6 +1,22 @@
 # Project status
 
-PCF Rim covers static mechanical assemblies. The public example is a small inspection cover. The larger fan study uses the same tools in a separate workspace. See the [rights notice](../NOTICE.md) for distribution details.
+PCF Rim covers static mechanical assemblies. The [fieldbook](../README.md) presents the full study. The [inspection cover](toolkit.md) remains a self-contained example for testing the tools. See the [rights notice](../NOTICE.md) for distribution details.
+
+## Static edition 1.0
+
+The [release inventory](release.json) identifies the nine downloads. The Atlas combines the editable scenes and English entry pages. Source contains a prepared construction workspace. The [build guide](rebuild.md) gives exact commands for both paths. The Git tree holds the tools and 75 reviewed display images. It excludes the reference originals, construction geometry and build caches.
+
+| Check | Result |
+| --- | --- |
+| Distribution copies | Reopened 166 Blender files with automatic execution disabled. The 12 dock camera matrices match the recorded lenses. No linked libraries or unpacked external dependencies were found. |
+| Photographs | The 75 [gallery records](../assets/gallery/manifest.json) identify the source PNGs. All PNGs match the original pixels. The 12 dock files omit workstation paths in Blender text chunks. |
+| Clean workspace | The 137-stage plan ran without executing render jobs. The first eight construction stages ran separately. The standard GLB, JSON and 47 kit files match the finished edition byte for byte. A full rerender was outside this release check. |
+| Offline atlas | Strict verification covered 1,578 inventory entries with no extras, 5,414 local links and 816 part links. The archive also passed its member check. |
+| Downloads | Rejoining the 23-region body and 29-region dock kits reproduced both source GLBs and manifests. The independent reader verified 3,217 and 4,329 nodes respectively. |
+
+Reproduction from the extracted Atlas starts in its `PCF` directory. Run `python -B -S ../PCF-local/model/verify_study.py --strict`. To repeat the Python construction tests after installing the pinned dependencies, run `python -B -m unittest discover -s ../PCF-local/model` with `PYTHONPATH=src`. The source-only run passed 491 tests and skipped three that need the installed body. Those three passed in the Atlas. The two construction JavaScript suites passed 16 tests. The independent toolkit passed 205 core, 77 optional and 124 Node tests.
+
+During preparation, two seating suites lacked the fixture survey and plates in a clean workspace. Source now includes those inputs under `test-data`. Resetting saved file browser paths also changed binary sizes and dependent checksums. The original verifier detected the stale inspection template, knee schedule, dock unit sizes and module sheet. Regenerating the affected records restored the checks. The geometry and camera transforms are unchanged.
 
 ## What you can use today
 
@@ -26,7 +42,7 @@ The [inspection-cover illustration](../assets/manifest.json) uses the same sampl
 
 ## Full-size study
 
-Measurements below describe the local fan model in its standing pose. They are useful workload examples for the toolkit. They do not establish the dimensions of a production asset.
+Measurements below describe the fan model in its standing pose. They are useful workload examples for the toolkit. They do not establish the dimensions of a production asset.
 
 | Check | Measured result |
 | --- | --- |
@@ -96,7 +112,9 @@ The full-height dock view in the table used up to 40 samples. The portrait used 
 
 The intersection check looks for edges crossing triangle interiors in the installed pose. It can miss coplanar contacts, complete containment and overlaps inside a mesh. The study does not check clearance along a removal path. A fixed installation frame is a place to put a component back. It carries no joint limits or mass properties. For example, the standing surface centre has a projected margin of 7.763 m inside the support hull. It weights exposed and hidden triangles by area. Real loads, joint travel and dynamic stability remain unknown.
 
-The [body reference notes](references/body.md) and [facility notes](references/hangar.md) distinguish visible evidence from interpretations. Most mesh identifications depend on product references or inferred structure. An authenticated orthographic set for the selected film state was unavailable. The public checkout includes no film capture, character shape data, set geometry or character renders.
+The [body reference notes](references/body.md) and [facility notes](references/hangar.md) distinguish visible evidence from interpretations. Most mesh identifications depend on product references or inferred structure. An authenticated orthographic set for the selected film state was unavailable.
+
+The next visual check is a short set of representative frames at the intended resolution. Compare the visor, inlet, floor reflections and silhouettes with the installed cameras. Measure device memory, file writing and denoising separately. Check swept clearances before moving any fitted part. No GPU timing or motion study is part of this milestone.
 
 ## Continue development
 
